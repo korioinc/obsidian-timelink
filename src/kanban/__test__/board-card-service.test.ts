@@ -1,4 +1,4 @@
-import { findOpenKanbanLeafByPath } from '../services/card-service.ts';
+import { findOpenKanbanLeafByPath } from '../services/workspace-session.ts';
 import type { WorkspaceLeaf } from 'obsidian';
 import { assert, test } from 'vitest';
 
@@ -24,7 +24,6 @@ void test('findOpenKanbanLeafByPath matches leaf by active view file path', () =
 
 	const matched = findOpenKanbanLeafByPath(
 		app as unknown as Parameters<typeof findOpenKanbanLeafByPath>[0],
-		'timelink-kanban',
 		'boards/b.md',
 	);
 
@@ -42,8 +41,8 @@ void test('findOpenKanbanLeafByPath falls back to view state path', () => {
 
 	const matched = findOpenKanbanLeafByPath(
 		app as unknown as Parameters<typeof findOpenKanbanLeafByPath>[0],
-		'timelink-kanban',
 		'boards/state-only.md',
+		'timelink-kanban',
 	);
 
 	assert.strictEqual(matched, leafByState);

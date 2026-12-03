@@ -43,6 +43,7 @@
 		"eslint-plugin-obsidianmd": "0.3.0",
 		"eslint-plugin-prettier": "^5.5.6",
 		"globals": "14.0.0",
+		"obsidian": "latest",
 		"prettier": "^3.8.3",
 		"prettier-plugin-tailwindcss": "^0.7.4",
 		"tailwindcss": "^4.3.0",
@@ -52,9 +53,6 @@
 	},
 	"dependencies": {
 		"@atlaskit/pragmatic-drag-and-drop": "^1.8.1",
-		"@codemirror/state": "6.5.0",
-		"@codemirror/view": "6.38.6",
-		"obsidian": "latest",
 		"preact": "^10.29.2"
 	}
 }

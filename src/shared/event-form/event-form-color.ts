@@ -1,34 +1,20 @@
+import { normalizeHexColor } from '../utils/normalize-hex-color';
+
 const DEFAULT_EVENT_COLOR_FALLBACK = '#7850FF';
 
 export const EXTRA_COLORS = ['#EF4444', '#F59E0B', '#10B981', '#3B82F6'];
-
-export const resolveHexColor = (value: string): string | null => {
-	const trimmed = value.trim();
-	if (!trimmed) return null;
-	if (trimmed.startsWith('#')) {
-		if (trimmed.length === 4) {
-			return (
-				'#' +
-				trimmed
-					.slice(1)
-					.split('')
-					.map((char) => char + char)
-					.join('')
-			).toUpperCase();
-		}
-		if (trimmed.length === 7) {
-			return trimmed.toUpperCase();
-		}
-	}
-	return null;
-};
 
 const getRuntimeDocument = (): Document | null => {
 	if (typeof window === 'undefined') return null;
 	return window.activeDocument ?? window.document;
 };
 
-const toHex = (color: string): string => {
+const clampByte = (value: number): number => Math.min(255, Math.max(0, Math.round(value)));
+
+export const cssColorToHex = (color: string): string => {
+	const directHex = normalizeHexColor(color);
+	if (directHex) return directHex;
+
 	const runtimeDocument = getRuntimeDocument();
 	if (!runtimeDocument) return DEFAULT_EVENT_COLOR_FALLBACK;
 	const canvas = runtimeDocument.createElement('canvas');
@@ -36,11 +22,19 @@ const toHex = (color: string): string => {
 	if (!ctx) return DEFAULT_EVENT_COLOR_FALLBACK;
 	ctx.fillStyle = color;
 	const normalized = ctx.fillStyle;
-	const match = normalized.match(/\d+/g);
+	if (typeof normalized !== 'string') return DEFAULT_EVENT_COLOR_FALLBACK;
+
+	if (normalized.startsWith('#')) {
+		return normalizeHexColor(normalized) ?? DEFAULT_EVENT_COLOR_FALLBACK;
+	}
+	if (!normalized.toLowerCase().startsWith('rgb')) {
+		return DEFAULT_EVENT_COLOR_FALLBACK;
+	}
+	const match = normalized.match(/\d+(?:\.\d+)?/g);
 	if (!match || match.length < 3) {
 		return DEFAULT_EVENT_COLOR_FALLBACK;
 	}
-	const [r = 0, g = 0, b = 0] = match.slice(0, 3).map((value) => Number(value));
+	const [r = 0, g = 0, b = 0] = match.slice(0, 3).map((value) => clampByte(Number(value)));
 	const toTwo = (value: number) => value.toString(16).padStart(2, '0');
 	return `#${toTwo(r)}${toTwo(g)}${toTwo(b)}`.toUpperCase();
 };
@@ -53,16 +47,5 @@ export const getDefaultEventColorHex = (): string => {
 			?.getComputedStyle(runtimeDocument.body)
 			.getPropertyValue('--interactive-accent') ?? '';
 	if (!value.trim()) return DEFAULT_EVENT_COLOR_FALLBACK;
-	return resolveHexColor(value) ?? toHex(value);
-};
-
-const formatHourBoundary = (hour: number): string => `${String(hour).padStart(2, '0')}:00`;
-
-export const getNextHourTaskTimeRange = (now: Date): { startTime: string; endTime: string } => {
-	const startHour = (now.getHours() + 1) % 24;
-	const endHour = (startHour + 1) % 24;
-	return {
-		startTime: formatHourBoundary(startHour),
-		endTime: formatHourBoundary(endHour),
-	};
+	return cssColorToHex(value);
 };

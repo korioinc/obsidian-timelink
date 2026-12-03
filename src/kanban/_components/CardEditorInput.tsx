@@ -1,8 +1,6 @@
 import { CheckIcon, XIcon } from './icons';
-import { h, type CSSProperties } from 'preact';
+import { h } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-
-type ActionButtonSize = 'xs' | 'sm' | 'card' | 'md';
 
 type CardEditorInputProps = {
 	value: string;
@@ -12,33 +10,13 @@ type CardEditorInputProps = {
 	placeholder?: string;
 	containerClassName?: string;
 	inputClassName?: string;
-	inputStyle?: CSSProperties;
 	contentStyle?: Record<string, string>;
-	buttonSize?: ActionButtonSize;
 	actionContainerClassName?: string;
-	autoFocus?: boolean;
 };
 
-const buttonClassBySize: Record<ActionButtonSize, string> = {
-	xs: 'h-5 w-5 rounded-sm',
-	sm: 'h-6 w-6 rounded-sm',
-	card: 'h-4 w-4 rounded-sm',
-	md: 'h-10 w-10 rounded-md',
-};
-
-const iconSizeByButton: Record<ActionButtonSize, number> = {
-	xs: 12,
-	sm: 14,
-	card: 12,
-	md: 22,
-};
-
-const handleActionKey = (handler: () => void) => (event: KeyboardEvent) => {
-	if (event.key === 'Enter' || event.key === ' ') {
-		event.preventDefault();
-		handler();
-	}
-};
+const ACTION_BUTTON_CLASS =
+	'timelink-editor-action-btn inline-flex shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]';
+const ACTION_ICON_SIZE = 14;
 
 const stopPointer = (event: Event) => {
 	event.stopPropagation();
@@ -52,11 +30,8 @@ export function CardEditorInput({
 	placeholder,
 	containerClassName,
 	inputClassName,
-	inputStyle,
 	contentStyle,
-	buttonSize = 'md',
 	actionContainerClassName,
-	autoFocus = true,
 }: CardEditorInputProps): h.JSX.Element {
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const onChangeRef = useRef(onChange);
@@ -84,12 +59,11 @@ export function CardEditorInput({
 
 	useLayoutEffect(() => {
 		resizeToFit();
-	}, [value, contentStyle, inputStyle]);
+	}, [value, contentStyle]);
 
 	useEffect(() => {
-		if (!autoFocus) return;
 		inputRef.current?.focus();
-	}, [autoFocus]);
+	}, []);
 
 	const getCurrentValue = () => inputRef.current?.value ?? value ?? '';
 
@@ -103,7 +77,6 @@ export function CardEditorInput({
 					resize: 'none',
 					display: 'block',
 					boxSizing: 'border-box',
-					...(inputStyle ?? {}),
 					...(contentStyle ?? {}),
 				}}
 				rows={1}
@@ -122,6 +95,7 @@ export function CardEditorInput({
 					resizeToFit();
 				}}
 				onKeyDown={(event) => {
+					if (event.isComposing) return;
 					if (event.key === 'Enter' && !event.shiftKey) {
 						event.preventDefault();
 						onSubmitRef.current(getCurrentValue());
@@ -138,32 +112,28 @@ export function CardEditorInput({
 				data-card-input-actions="true"
 				draggable={false}
 			>
-				<div
-					role="button"
-					tabIndex={0}
-					className={`${buttonClassBySize[buttonSize]} inline-flex items-center justify-center border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] text-[color:var(--text-normal)] hover:border-[var(--background-modifier-border-hover)] hover:bg-[var(--background-modifier-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]`}
+				<button
+					type="button"
+					className={`${ACTION_BUTTON_CLASS} timelink-editor-action-btn--primary`}
 					aria-label="Save"
 					draggable={false}
 					onMouseDown={stopPointer}
 					onPointerDown={stopPointer}
 					onClick={() => onSubmit(getCurrentValue())}
-					onKeyDown={handleActionKey(() => onSubmit(getCurrentValue()))}
 				>
-					<CheckIcon size={iconSizeByButton[buttonSize]} />
-				</div>
-				<div
-					role="button"
-					tabIndex={0}
-					className={`${buttonClassBySize[buttonSize]} inline-flex items-center justify-center border border-[var(--background-modifier-border)] bg-transparent text-[color:var(--text-muted)] hover:border-[var(--background-modifier-border-hover)] hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]`}
+					<CheckIcon size={ACTION_ICON_SIZE} />
+				</button>
+				<button
+					type="button"
+					className={ACTION_BUTTON_CLASS}
 					aria-label="Cancel"
 					draggable={false}
 					onMouseDown={stopPointer}
 					onPointerDown={stopPointer}
 					onClick={onCancel}
-					onKeyDown={handleActionKey(onCancel)}
 				>
-					<XIcon size={iconSizeByButton[buttonSize]} />
-				</div>
+					<XIcon size={ACTION_ICON_SIZE} />
+				</button>
 			</div>
 		</div>
 	);

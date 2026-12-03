@@ -1,4 +1,4 @@
-import { ViewRenderLifecycle } from '../../view/view-render-lifecycle.ts';
+import { ViewRenderLifecycle } from '../../view/mounted-item-view.ts';
 import { assert, test } from 'vitest';
 
 void test('closing a mounted view invalidates an unfinished open', () => {
@@ -8,6 +8,7 @@ void test('closing a mounted view invalidates an unfinished open', () => {
 	const closing = lifecycle.beginClose();
 
 	assert.strictEqual(lifecycle.canRender(opening), false);
+	assert.strictEqual(lifecycle.canRender(), false);
 	assert.strictEqual(lifecycle.canUnmount(closing), true);
 });
 

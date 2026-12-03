@@ -1,4 +1,9 @@
-import { runEventModificationTransaction } from '../../services/event-modification-transaction.ts';
+import {
+	applyEventFrontmatterWithSnapshot,
+	createEventFrontmatterSnapshot,
+	restoreEventFrontmatterSnapshot,
+	runEventModificationTransaction,
+} from '../../services/event-modification-transaction.ts';
 import { assert, expect, test } from 'vitest';
 
 void test('runEventModificationTransaction restores owned event fields and path after a partial write fails', async () => {
@@ -116,4 +121,52 @@ void test('runEventModificationTransaction marks state uncertain when compensati
 
 	assert.strictEqual(target.path, sourcePath);
 	assert.deepEqual(uncertainPaths, [sourcePath]);
+});
+
+void test('event frontmatter rollback restores owned fields without touching concurrent unrelated edits', () => {
+	const frontmatter: Record<string, unknown> = { title: 'Before', custom: 'original' };
+	const snapshot = createEventFrontmatterSnapshot();
+	applyEventFrontmatterWithSnapshot(frontmatter, { title: 'After', endTime: '10:00' }, snapshot);
+	frontmatter.custom = 'user edit';
+
+	assert.strictEqual(restoreEventFrontmatterSnapshot(frontmatter, snapshot), true);
+	assert.deepEqual(frontmatter, { title: 'Before', custom: 'user edit' });
+});
+
+void test('event frontmatter rollback preserves a concurrent edit to an owned field', () => {
+	const frontmatter: Record<string, unknown> = { title: 'Before' };
+	const snapshot = createEventFrontmatterSnapshot();
+	applyEventFrontmatterWithSnapshot(frontmatter, { title: 'After' }, snapshot);
+	frontmatter.title = 'User edit';
+
+	assert.strictEqual(restoreEventFrontmatterSnapshot(frontmatter, snapshot), false);
+	assert.strictEqual(frontmatter.title, 'User edit');
+});
+
+void test('restoreEventFrontmatterSnapshot is a no-op for an empty snapshot', () => {
+	const frontmatter: Record<string, unknown> = { title: 'Unchanged', custom: 'value' };
+	const snapshot = createEventFrontmatterSnapshot();
+
+	assert.strictEqual(restoreEventFrontmatterSnapshot(frontmatter, snapshot), true);
+	assert.deepEqual(frontmatter, { title: 'Unchanged', custom: 'value' });
+});
+
+void test('restoreEventFrontmatterSnapshot treats unpersisted writes already matching pre-write state as cleanly restored', () => {
+	const diskBeforeWrite: Record<string, unknown> = {
+		title: 'Before',
+		endTime: '10:00',
+	};
+	const transientMutation: Record<string, unknown> = { ...diskBeforeWrite };
+	const snapshot = createEventFrontmatterSnapshot();
+	applyEventFrontmatterWithSnapshot(
+		transientMutation,
+		{ title: 'After', color: '#112233', endTime: undefined },
+		snapshot,
+	);
+
+	assert.strictEqual(restoreEventFrontmatterSnapshot(diskBeforeWrite, snapshot), true);
+	assert.deepEqual(diskBeforeWrite, {
+		title: 'Before',
+		endTime: '10:00',
+	});
 });

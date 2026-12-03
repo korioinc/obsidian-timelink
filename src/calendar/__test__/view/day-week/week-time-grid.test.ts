@@ -16,13 +16,6 @@ type InspectableTimedEventCard = {
 	props: InspectableTimedEventCardProps;
 };
 
-const formatDateKey = (date: Date): string => {
-	const year = date.getFullYear();
-	const month = String(date.getMonth() + 1).padStart(2, '0');
-	const day = String(date.getDate()).padStart(2, '0');
-	return `${year}-${month}-${day}`;
-};
-
 const createCrossDayPlacements = (): TimedEventPlacement[] => {
 	const segment = createTimedEventSegment(
 		{
@@ -59,20 +52,15 @@ const createProps = (timedEvents: TimedEventPlacement[]): WeekTimeGridProps => (
 	})),
 	todayIndex: 0,
 	timedEvents,
-	isToday: () => false,
 	nowTop: 0,
 	showNowIndicator: false,
 	onEventClick: () => undefined,
 	onToggleCompleted: () => undefined,
-	formatDateKey,
-	formatTime: (minutes) => String(minutes),
-	DEFAULT_EVENT_COLOR: '#112233',
 	SLOT_HEIGHT: 28,
 	SLOT_MINUTES: 30,
 	timeGridHeight: '1344px',
 	selectionRange: null,
 	onTimeGridPointerDown: () => undefined,
-	onTimeGridPointerMove: () => undefined,
 	onTimedResizeStart: () => undefined,
 	timedResizingId: null,
 	timedDraggingId: null,
@@ -82,10 +70,8 @@ const createProps = (timedEvents: TimedEventPlacement[]): WeekTimeGridProps => (
 	onTimedEventDrop: () => undefined,
 	timeGridRef: { current: null },
 	timedResizeRange: null,
-	timedResizeColor: undefined,
 	timedDragRange: null,
 	timedDragColor: undefined,
-	normalizeEventColor: () => null,
 });
 
 const collectTimedEventCards = (children: ComponentChildren): InspectableTimedEventCard[] => {

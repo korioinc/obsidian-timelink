@@ -1,17 +1,13 @@
-import { SingleColumnTimedGrid } from '../../shared/time-grid/SingleColumnTimedGrid';
 import {
-	buildSingleColumnTimedGridState,
+	SingleColumnTimedGrid,
 	type SingleColumnTimedViewProps,
-} from '../../shared/time-grid/single-column-view-types';
+} from '../../shared/time-grid/SingleColumnTimedGrid';
 
-type TimelineTimeGridProps = SingleColumnTimedViewProps;
-
-export const TimelineTimeGrid = (props: TimelineTimeGridProps) => {
-	const state = buildSingleColumnTimedGridState(props);
+export const TimelineTimeGrid = (props: SingleColumnTimedViewProps) => {
 	return (
 		<SingleColumnTimedGrid
-			state={state}
-			variant="timeline"
+			{...props}
+			cardLayout="time-first"
 			outerClassName="flex"
 			axisClassName="relative z-10 box-border flex w-[20px] shrink-0 flex-col border-t border-r border-l border-[var(--background-modifier-border)] pt-[6px] text-[10px] text-[color:var(--text-muted)]"
 			gridClassName="relative flex border-t border-r border-[var(--background-modifier-border)]"

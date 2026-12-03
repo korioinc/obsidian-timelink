@@ -1,58 +1,75 @@
-import type { EventSegment } from '../../../shared/event/types';
-import { collectUnscheduledTasksForDay } from '../../utils/unscheduled-tasks.ts';
+import type {
+	CalendarEvent,
+	EditableEventResponse,
+	EventLocation,
+} from '../../../shared/event/types';
+import { buildTimelineDayModel } from '../../services/model-service.ts';
 import { assert, test } from 'vitest';
 
-type SegmentOverrides = Omit<Partial<EventSegment>, 'event'> & {
-	event?: Partial<EventSegment['event']>;
-};
+const createLocation = (path: string): EventLocation => ({
+	file: { path },
+	lineNumber: undefined,
+});
 
-const createSegment = (overrides: SegmentOverrides = {}): EventSegment => {
-	const base: EventSegment = {
-		id: 'segment-1',
-		event: {
-			title: 'Untitled',
-			allDay: false,
-			date: '2026-03-02',
-			endDate: '2026-03-02',
-			taskEvent: true,
-		},
-		location: {
-			file: { path: 'calendar/day.md' },
-			lineNumber: undefined,
-		},
-		start: '2026-03-02',
-		end: '2026-03-02',
-		span: 1,
-		startIndex: 0,
-		endIndex: 0,
-	};
-	return { ...base, ...overrides, event: { ...base.event, ...overrides.event } };
-};
+const createEntry = (
+	overrides: Partial<CalendarEvent>,
+	path = 'calendar/day.md',
+): EditableEventResponse => [
+	{
+		title: 'Task',
+		allDay: false,
+		date: '2026-03-02',
+		endDate: '2026-03-02',
+		taskEvent: true,
+		...overrides,
+	},
+	createLocation(path),
+];
 
-void test('collectUnscheduledTasksForDay includes only no-time tasks inside current day range', () => {
-	const sameDayNoTime = createSegment({ id: 'same-day-no-time' });
-	const timedTask = createSegment({
-		id: 'timed',
-		event: {
-			startTime: '09:00',
-			endTime: '10:00',
-		},
-	});
-	const outOfRange = createSegment({
-		id: 'out-of-range',
-		start: '2026-03-03',
-		end: '2026-03-03',
-	});
-	const spanningNoTime = createSegment({
-		id: 'spanning-no-time',
-		start: '2026-03-01',
-		end: '2026-03-03',
-	});
-	const segments = [sameDayNoTime, timedTask, outOfRange, spanningNoTime];
+void test('buildTimelineDayModel includes only unscheduled tasks active on the target day', () => {
+	const entries: EditableEventResponse[] = [
+		createEntry({ id: 'same-day-no-time', title: 'Same day no time' }, 'calendar/a.md'),
+		createEntry(
+			{
+				id: 'timed',
+				title: 'Timed task',
+				startTime: '09:00',
+				endTime: '10:00',
+			},
+			'calendar/b.md',
+		),
+		createEntry(
+			{
+				id: 'out-of-range',
+				title: 'Next day task',
+				date: '2026-03-03',
+				endDate: '2026-03-03',
+			},
+			'calendar/c.md',
+		),
+		createEntry(
+			{
+				id: 'spanning-no-time',
+				title: 'Spanning no time',
+				date: '2026-03-01',
+				endDate: '2026-03-03',
+			},
+			'calendar/d.md',
+		),
+		createEntry(
+			{
+				id: 'all-day-non-task',
+				title: 'All day banner',
+				allDay: true,
+				taskEvent: false,
+			},
+			'calendar/e.md',
+		),
+	];
 
-	const result = collectUnscheduledTasksForDay(segments, '2026-03-02');
+	const model = buildTimelineDayModel(entries, new Date(2026, 2, 2));
 	assert.deepEqual(
-		result.map((segment) => segment.id),
-		['same-day-no-time', 'spanning-no-time'],
+		model.unscheduledTasks.map((segment) => segment.id),
+		['all-day-non-task', 'same-day-no-time', 'spanning-no-time'],
 	);
 });

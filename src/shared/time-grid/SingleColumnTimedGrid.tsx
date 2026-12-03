@@ -1,96 +1,116 @@
 import {
-	buildSingleColumnTimedDragAnchor,
-	buildSingleColumnTimedEventRenderEntries,
-	resolveSingleColumnOverlayState,
-} from '../event/timed-visual-model';
-import { SingleColumnDayCell } from './SingleColumnDayCell';
-import { TimeGridOverlayLayers } from './TimeGridOverlayLayers';
-import { renderTimedEventCardNode, type TimedEventCardVariant } from './TimedEventCard';
-import { TimedGridFrame } from './TimedGridFrame';
+	DEFAULT_EVENT_COLOR,
+	formatDateKey,
+	isSameDay,
+	normalizeEventColor,
+} from '../event/model-utils';
 import type {
-	SingleColumnTimedGridModel,
-	SingleColumnTimedGridState,
-} from './single-column-view-types';
+	EventSegment,
+	TimeSelectionRange,
+	TimedDragAnchor,
+	TimedEventPlacement,
+} from '../event/types';
+import { TimeGridOverlayLayers } from './TimeGridOverlayLayers';
+import { renderTimedEventCardNode, type TimedEventCardLayout } from './TimedEventCard';
+import { TimedGridFrame } from './TimedGridFrame';
+import { resolveGridOverlayState } from './overlay-model';
+import { buildTimedDragAnchor, buildTimedEventRenderEntries } from './timed-event-render-model';
 import type { ComponentChildren } from 'preact';
 
-type SingleColumnTimedGridProps = {
-	state: SingleColumnTimedGridState;
-	variant?: TimedEventCardVariant;
+export type SingleColumnTimedViewProps = {
+	date: Date;
+	now?: Date;
+	timedEvents: TimedEventPlacement[];
+	nowTop: number;
+	showNowIndicator: boolean;
+	onEventClick: (segment: EventSegment) => void;
+	onToggleCompleted: (segment: EventSegment) => void;
+	SLOT_HEIGHT: number;
+	SLOT_MINUTES: number;
+	timeGridHeight: string;
+	selectionRange: TimeSelectionRange | null;
+	onTimeGridPointerDown: (event: PointerEvent) => void;
+	onTimedResizeStart: (segment: EventSegment, event: PointerEvent) => void;
+	timedResizingId?: string | null;
+	timedDraggingId?: string | null;
+	onTimedEventDragStart: (
+		event: DragEvent,
+		segment: EventSegment,
+		dragAnchor?: TimedDragAnchor,
+	) => void;
+	onTimedEventDragEnd: () => void;
+	onTimedEventDragOver: (event: DragEvent) => void;
+	onTimedEventDrop: (event: DragEvent) => void;
+	timeGridRef: { current: HTMLDivElement | null };
+	timedResizeRange: TimeSelectionRange | null;
+	timedDragRange: TimeSelectionRange | null;
+	timedDragColor?: string;
+};
+
+type SingleColumnTimedGridAxisModel = {
+	slotHeight: number;
+	slotMinutes: number;
+};
+
+type SingleColumnTimedGridProps = SingleColumnTimedViewProps & {
+	cardLayout?: TimedEventCardLayout;
 	outerClassName: string;
 	axisClassName: string;
 	gridClassName: string;
-	renderAxisLabels: (model: SingleColumnTimedGridModel) => ComponentChildren;
-	renderBackground: (model: SingleColumnTimedGridModel) => ComponentChildren;
+	renderAxisLabels: (model: SingleColumnTimedGridAxisModel) => ComponentChildren;
+	renderBackground: (model: SingleColumnTimedGridAxisModel) => ComponentChildren;
 };
 
 export const SingleColumnTimedGrid = ({
-	state,
-	variant,
+	date,
+	now,
+	timedEvents,
+	nowTop,
+	showNowIndicator,
+	onEventClick,
+	onToggleCompleted,
+	SLOT_HEIGHT,
+	SLOT_MINUTES,
+	timeGridHeight,
+	selectionRange,
+	onTimeGridPointerDown,
+	onTimedResizeStart,
+	timedResizingId,
+	timedDraggingId,
+	onTimedEventDragStart,
+	onTimedEventDragEnd,
+	onTimedEventDragOver,
+	onTimedEventDrop,
+	timeGridRef,
+	timedResizeRange,
+	timedDragRange,
+	timedDragColor,
+	cardLayout,
 	outerClassName,
 	axisClassName,
 	gridClassName,
 	renderAxisLabels,
 	renderBackground,
 }: SingleColumnTimedGridProps) => {
-	const {
-		date,
-		timedEvents,
-		isToday,
-		nowTop,
-		showNowIndicator,
-		formatDateKey,
-		formatTime,
-		timeGridHeight,
-		slotHeight,
-		slotMinutes,
-	} = state.model;
-	const {
-		onEventClick,
-		onToggleCompleted,
-		onTimedResizeStart,
-		onTimedEventDragStart,
-		onTimedEventDragEnd,
-	} = state.eventHandlers;
-	const {
-		onTimeGridPointerDown,
-		onTimeGridPointerMove,
-		onTimedEventDragOver,
-		onTimedEventDrop,
-		timeGridRef,
-	} = state.interactionHandlers;
-	const {
-		selectionRange,
-		timedResizeRange,
-		timedResizeColor,
-		timedDragRange,
-		timedDragColor,
-		timedResizingId,
-		timedDraggingId,
-	} = state.overlayState;
-	const { defaultEventColor, normalizeEventColor } = state.appearance;
 	const dateKey = formatDateKey(date);
-	const today = isToday(date);
-	const { selectionSegments, timedDragSegments, showTimedDrag } = resolveSingleColumnOverlayState({
-		dateKey,
+	const today = isSameDay(date, now ?? new Date());
+	const { selectionSegments, timedDragSegments, showTimedDrag } = resolveGridOverlayState({
+		dateKeys: [dateKey],
 		selectionRange,
-		timedResizeRange,
 		timedDragRange,
 	});
-	const resizeColor = normalizeEventColor(timedResizeColor) ?? defaultEventColor;
-	const dragColor = normalizeEventColor(timedDragColor) ?? defaultEventColor;
-	const timedEventEntries = buildSingleColumnTimedEventRenderEntries({
+	const dragColor = normalizeEventColor(timedDragColor) ?? DEFAULT_EVENT_COLOR;
+	const timedEventEntries = buildTimedEventRenderEntries({
 		timedEvents,
-		dateKey,
-		slotMinutes,
-		slotHeight,
+		dateKeys: [dateKey],
+		columnCount: 1,
+		slotMinutes: SLOT_MINUTES,
+		slotHeight: SLOT_HEIGHT,
 		timedResizingId,
 		timedDraggingId,
 		timedResizeRange,
 		timedDragRange,
 		showTimedDrag,
-		defaultEventColor,
-		normalizeEventColor,
-		formatTime,
 	});
 	const timedEventNodes = timedEventEntries.map((entry) =>
 		renderTimedEventCardNode({
@@ -100,10 +120,15 @@ export const SingleColumnTimedGrid = ({
 			onTimedResizeStart,
 			onTimedEventDragStart,
 			onTimedEventDragEnd,
-			dragAnchor: buildSingleColumnTimedDragAnchor(dateKey, entry.placement),
-			variant,
+			dragAnchor: buildTimedDragAnchor(dateKey, entry.placement),
+			cardLayout,
 		}),
 	);
+
+	const axisModel: SingleColumnTimedGridAxisModel = {
+		slotHeight: SLOT_HEIGHT,
+		slotMinutes: SLOT_MINUTES,
+	};
 
 	return (
 		<TimedGridFrame
@@ -115,30 +140,32 @@ export const SingleColumnTimedGrid = ({
 			nowTop={nowTop}
 			timeGridRef={timeGridRef}
 			onTimeGridPointerDown={onTimeGridPointerDown}
-			onTimeGridPointerMove={onTimeGridPointerMove}
 			onTimedEventDragOver={onTimedEventDragOver}
 			onTimedEventDrop={onTimedEventDrop}
-			renderAxisLabels={() => renderAxisLabels(state.model)}
+			renderAxisLabels={() => renderAxisLabels(axisModel)}
 		>
-			{renderBackground(state.model)}
+			{renderBackground(axisModel)}
 			<TimeGridOverlayLayers
 				selectionSegments={selectionSegments}
 				timedDragSegments={timedDragSegments}
 				columnCount={1}
-				slotMinutes={slotMinutes}
-				slotHeight={slotHeight}
-				resizeColor={resizeColor}
+				slotMinutes={SLOT_MINUTES}
+				slotHeight={SLOT_HEIGHT}
 				dragColor={dragColor}
 				showNowIndicator={showNowIndicator}
 				nowTop={nowTop}
 				nowIndicatorLeft="calc(0% + 0px)"
 				nowIndicatorWidth="calc(100% - 0px)"
 			/>
-			<SingleColumnDayCell
-				dateKey={dateKey}
-				isToday={today}
-				className="relative flex-1"
-				style={{ height: timeGridHeight }}
+			<div
+				data-date-key={dateKey}
+				className="relative flex-1 bg-transparent"
+				style={{
+					height: timeGridHeight,
+					backgroundColor: today
+						? 'color-mix(in srgb, var(--interactive-accent) 4%, transparent)'
+						: undefined,
+				}}
 			/>
 			{timedEventNodes}
 		</TimedGridFrame>

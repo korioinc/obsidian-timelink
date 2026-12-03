@@ -1,4 +1,4 @@
-import { resolveCardDisplayTitle } from '../utils/card-display-title.ts';
+import { resolveCardDisplayTitle } from '../services/card-link-resolver.ts';
 import { assert, test } from 'vitest';
 
 void test('resolveCardDisplayTitle returns plain title as-is', () => {

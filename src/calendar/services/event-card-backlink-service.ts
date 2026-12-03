@@ -1,22 +1,34 @@
 import {
+	TIMELINK_CARD_KEY,
+	TIMELINK_EVENT_KEY,
 	type FrontmatterFileLike,
-	type FrontmatterMetadataApp,
 	type FrontmatterMutationApp,
 	removeFrontmatterKey,
 	setFrontmatterValue,
 } from '../../shared/frontmatter/file-frontmatter';
-import { TIMELINK_EVENT_KEY } from '../../shared/frontmatter/timelink-frontmatter';
-import { resolveLinkedCardFileFromFrontmatter } from './linked-card-service';
+import { hasOnlyAllowedFrontmatterKeysAndEmptyBody } from '../../shared/frontmatter/markdown-frontmatter';
+import {
+	extractFirstMarkdownOrWikiLinkPath,
+	sanitizeWikiLinkAlias,
+} from '../../shared/utils/wiki-link';
+import {
+	applyEventFrontmatterWithSnapshot,
+	createEventFrontmatterSnapshot,
+	restoreEventFrontmatterSnapshot,
+	type EventFrontmatterSnapshot,
+} from './event-modification-transaction';
 
 type Frontmatter = Record<string, unknown> | null | undefined;
 type EventLinkFile = {
 	path: string;
 };
-type BacklinkApp = FrontmatterMetadataApp &
-	FrontmatterMutationApp & {
-		metadataCache: FrontmatterMetadataApp['metadataCache'] & {
-			getFirstLinkpathDest(path: string, sourcePath: string): FrontmatterFileLike | null;
-		};
+type LinkedCardLookupApp = {
+	metadataCache: {
+		getFirstLinkpathDest(path: string, sourcePath: string): FrontmatterFileLike | null;
+	};
+};
+type BacklinkApp = FrontmatterMutationApp &
+	LinkedCardLookupApp & {
 		fileManager: FrontmatterMutationApp['fileManager'] & {
 			generateMarkdownLink(
 				file: EventLinkFile,
@@ -38,38 +50,41 @@ type SyncLinkedCardEventBacklinkParams = {
 
 type LinkedCardEventBacklinkSnapshot = {
 	file: FrontmatterFileLike | null;
-	captured: boolean;
-	present: boolean;
-	value: unknown;
-	expectedValue: unknown;
+	fields: EventFrontmatterSnapshot;
 };
 
 export const createLinkedCardEventBacklinkSnapshot = (): LinkedCardEventBacklinkSnapshot => ({
 	file: null,
-	captured: false,
-	present: false,
-	value: undefined,
-	expectedValue: undefined,
+	fields: createEventFrontmatterSnapshot(),
 });
 
-type LinkedCardTrashApp = FrontmatterMetadataApp & {
-	metadataCache: FrontmatterMetadataApp['metadataCache'] & {
+type LinkedCardTrashApp = {
+	metadataCache: {
 		getFirstLinkpathDest(path: string, sourcePath: string): FrontmatterFileLike | null;
 	};
 	fileManager: FrontmatterMutationApp['fileManager'] & {
 		trashFile(file: FrontmatterFileLike): Promise<void>;
 	};
 	vault: {
+		read?(file: FrontmatterFileLike): Promise<string>;
 		cachedRead(file: FrontmatterFileLike): Promise<string>;
 	};
 };
 
-const FRONTMATTER_BLOCK_PATTERN = /^---\n[\s\S]*?\n---/;
+export const extractLinkedCardPathFromFrontmatter = (frontmatter: Frontmatter): string | null => {
+	const existingCardLink =
+		typeof frontmatter?.[TIMELINK_CARD_KEY] === 'string' ? frontmatter[TIMELINK_CARD_KEY] : null;
+	return extractFirstMarkdownOrWikiLinkPath(existingCardLink ?? undefined);
+};
 
-const getMarkdownBody = (markdown: string): string => {
-	const normalized = markdown.replace(/\r\n/g, '\n');
-	const frontmatterBlock = normalized.match(FRONTMATTER_BLOCK_PATTERN);
-	return (frontmatterBlock ? normalized.slice(frontmatterBlock[0].length) : normalized).trim();
+export const resolveLinkedCardFileFromFrontmatter = (
+	app: LinkedCardLookupApp,
+	sourcePath: string,
+	frontmatter: Frontmatter,
+) => {
+	const cardPath = extractLinkedCardPathFromFrontmatter(frontmatter);
+	if (!cardPath) return null;
+	return app.metadataCache.getFirstLinkpathDest(cardPath, sourcePath);
 };
 
 export const clearLinkedCardEventBacklink = async (
@@ -92,21 +107,23 @@ export const syncLinkedCardEventBacklink = async ({
 }: SyncLinkedCardEventBacklinkParams): Promise<void> => {
 	const cardFile = resolveLinkedCardFileFromFrontmatter(app, sourcePath, frontmatter);
 	if (!cardFile) return;
-	const eventLink = app.fileManager.generateMarkdownLink(eventFile, cardFile.path, '', eventTitle);
+	const eventLink = app.fileManager.generateMarkdownLink(
+		eventFile,
+		cardFile.path,
+		'',
+		sanitizeWikiLinkAlias(eventTitle),
+	);
 	if (!rollbackSnapshot) {
 		await setFrontmatterValue(app, cardFile, TIMELINK_EVENT_KEY, eventLink);
 		return;
 	}
 	rollbackSnapshot.file = cardFile;
 	await app.fileManager.processFrontMatter(cardFile, (cardFrontmatter) => {
-		rollbackSnapshot.captured = true;
-		rollbackSnapshot.present = Object.prototype.hasOwnProperty.call(
+		applyEventFrontmatterWithSnapshot(
 			cardFrontmatter,
-			TIMELINK_EVENT_KEY,
+			{ [TIMELINK_EVENT_KEY]: eventLink },
+			rollbackSnapshot.fields,
 		);
-		rollbackSnapshot.value = cardFrontmatter[TIMELINK_EVENT_KEY];
-		rollbackSnapshot.expectedValue = eventLink;
-		cardFrontmatter[TIMELINK_EVENT_KEY] = eventLink;
 	});
 };
 
@@ -114,18 +131,10 @@ export const restoreLinkedCardEventBacklink = async (
 	app: FrontmatterMutationApp,
 	snapshot: LinkedCardEventBacklinkSnapshot,
 ): Promise<void> => {
-	if (!snapshot.file || !snapshot.captured) return;
+	if (!snapshot.file || snapshot.fields.size === 0) return;
 	let fullyRestored = true;
 	await app.fileManager.processFrontMatter(snapshot.file, (frontmatter) => {
-		if (!Object.is(frontmatter[TIMELINK_EVENT_KEY], snapshot.expectedValue)) {
-			fullyRestored = false;
-			return;
-		}
-		if (snapshot.present) {
-			frontmatter[TIMELINK_EVENT_KEY] = snapshot.value;
-		} else {
-			delete frontmatter[TIMELINK_EVENT_KEY];
-		}
+		fullyRestored = restoreEventFrontmatterSnapshot(frontmatter, snapshot.fields);
 	});
 	if (!fullyRestored) {
 		throw new Error('Linked card frontmatter changed while the event was rolling back.');
@@ -139,8 +148,12 @@ export const trashLinkedCardNoteIfBodyEmpty = async (
 ): Promise<boolean> => {
 	const cardFile = resolveLinkedCardFileFromFrontmatter(app, sourcePath, frontmatter);
 	if (!cardFile) return false;
-	const markdown = await app.vault.cachedRead(cardFile);
-	if (getMarkdownBody(markdown)) {
+	const markdown =
+		typeof app.vault.read === 'function'
+			? await app.vault.read(cardFile)
+			: await app.vault.cachedRead(cardFile);
+	// Parse freshly read disk text rather than slicing with a cached frontmatterPosition offset.
+	if (!hasOnlyAllowedFrontmatterKeysAndEmptyBody(markdown, [TIMELINK_EVENT_KEY])) {
 		await removeFrontmatterKey(app, cardFile, TIMELINK_EVENT_KEY);
 		return false;
 	}

@@ -12,11 +12,11 @@ type UseEventModalsProps = {
 	app: App;
 	modal: EventModalState | null;
 	createModal: CreateEventState | null;
-	onEditSave: (draft: EventFormDraft) => void;
+	onEditSave: (draft: EventFormDraft) => Promise<void> | void;
 	onEditDelete: () => void;
 	onOpenNote: () => void;
 	onCloseEdit: () => void;
-	onCreateSave: (draft: EventFormDraft) => void;
+	onCreateSave: (draft: EventFormDraft) => Promise<void> | void;
 	onCloseCreate: () => void;
 };
 
@@ -26,8 +26,8 @@ type ModalController = {
 	titleRef: RefObject<HTMLInputElement>;
 };
 
-const focusTitleInput = (titleRef: RefObject<HTMLInputElement>) => {
-	window.requestAnimationFrame(() => {
+const focusTitleInput = (titleRef: RefObject<HTMLInputElement>, targetWindow: Window = window) => {
+	targetWindow.requestAnimationFrame(() => {
 		titleRef.current?.focus();
 		titleRef.current?.select();
 	});
@@ -35,19 +35,28 @@ const focusTitleInput = (titleRef: RefObject<HTMLInputElement>) => {
 
 const closeModal = (controller: ModalController) => {
 	controller.wasOpenRef.current = false;
-	controller.modalRef.current?.close();
+	const activeModal = controller.modalRef.current;
+	if (!activeModal) return;
+	if (typeof activeModal.close === 'function') {
+		activeModal.close({ silent: true });
+	}
 	controller.modalRef.current = null;
 };
 
 const openOrUpdateModal = (app: App, controller: ModalController, props: EventFormProps) => {
-	if (!controller.wasOpenRef.current) {
+	const currentModal = controller.modalRef.current;
+	const closedExternally =
+		currentModal && typeof currentModal.isClosed === 'function' ? currentModal.isClosed() : false;
+	if (!controller.wasOpenRef.current || closedExternally) {
 		controller.wasOpenRef.current = true;
-		controller.modalRef.current = new EventFormModal(app, props);
-		controller.modalRef.current.open();
-		focusTitleInput(controller.titleRef);
+		const modal = new EventFormModal(app, props);
+		controller.modalRef.current = modal;
+		modal.open();
+		const targetWindow = controller.titleRef.current?.ownerDocument?.defaultView ?? window;
+		focusTitleInput(controller.titleRef, targetWindow);
 		return;
 	}
-	controller.modalRef.current?.updateProps(props);
+	currentModal?.updateProps(props);
 };
 
 const useModalController = (): ModalController => {
@@ -63,6 +72,7 @@ const buildEditProps = (
 	handlers: Pick<UseEventModalsProps, 'onEditSave' | 'onEditDelete' | 'onOpenNote' | 'onCloseEdit'>,
 ): EventFormProps => {
 	return {
+		mode: 'edit',
 		headerTitle: 'Edit event',
 		title: modal.title,
 		date: modal.date,
@@ -73,12 +83,12 @@ const buildEditProps = (
 		startTime: modal.startTime,
 		endTime: modal.endTime,
 		color: modal.color,
-		primaryActionLabel: 'Save Event',
-		secondaryActionLabel: 'Delete Event',
+		primaryActionLabel: 'Save event',
+		secondaryActionLabel: 'Delete event',
 		allDayLabel: 'All day event',
-		taskEventLabel: 'Task Event',
+		taskEventLabel: 'Task event',
 		completedLabel: 'Completed?',
-		noteActionLabel: 'Open Note',
+		noteActionLabel: 'Open note',
 		primaryAction: handlers.onEditSave,
 		secondaryAction: handlers.onEditDelete,
 		noteAction: handlers.onOpenNote,
@@ -94,6 +104,7 @@ const buildCreateProps = (
 	handlers: Pick<UseEventModalsProps, 'onCreateSave' | 'onCloseCreate'>,
 ): EventFormProps => {
 	return {
+		mode: 'create',
 		headerTitle: 'Create event',
 		title: createModal.title,
 		date: createModal.startDate,
@@ -104,9 +115,9 @@ const buildCreateProps = (
 		startTime: createModal.startTime,
 		endTime: createModal.endTime,
 		color: createModal.color,
-		primaryActionLabel: 'Save Event',
+		primaryActionLabel: 'Save event',
 		allDayLabel: 'All day event',
-		taskEventLabel: 'Task Event',
+		taskEventLabel: 'Task event',
 		completedLabel: 'Completed?',
 		titlePlaceholder: 'Title',
 		primaryAction: handlers.onCreateSave,

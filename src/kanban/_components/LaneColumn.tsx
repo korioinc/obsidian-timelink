@@ -2,7 +2,7 @@ import { useLaneCardDnd } from '../hooks/use-lane-card-dnd';
 import { useLaneCardEditorState } from '../hooks/use-lane-card-editor-state';
 import { useLaneDnd, useObsidianLinkDrop } from '../hooks/use-lane-dnd';
 import type { KanbanBoard, KanbanRootActionHandlers } from '../types';
-import { showCardMenu } from '../view/card-menu';
+import { type LaneMenuSummary, showCardMenu } from '../view/card-menu';
 import type { CardTitleMarkdownContext } from './CardTitleRenderer';
 import { LaneColumnCards } from './LaneColumnCards';
 import { LaneColumnHeader } from './LaneColumnHeader';
@@ -27,6 +27,7 @@ type LaneColumnActionHandlers = Pick<
 type LaneColumnProps = LaneColumnActionHandlers & {
 	markdownContext: CardTitleMarkdownContext;
 	lane: KanbanBoard['lanes'][number];
+	laneSummaries: LaneMenuSummary[];
 	wrapperRef: { current: HTMLDivElement | null };
 	cardHasEventById: Map<string, boolean>;
 	layout?: 'board' | 'list';
@@ -38,6 +39,7 @@ type LaneColumnProps = LaneColumnActionHandlers & {
 export function LaneColumn({
 	markdownContext,
 	lane,
+	laneSummaries,
 	wrapperRef,
 	cardHasEventById,
 	layout = 'board',
@@ -96,7 +98,9 @@ export function LaneColumn({
 			'[data-lane-title-input="true"]',
 		);
 		if (!input) return;
-		window.setTimeout(() => input.focus(), 0);
+		const targetWindow = input.ownerDocument.defaultView ?? window;
+		const timerId = targetWindow.setTimeout(() => input.focus(), 0);
+		return () => targetWindow.clearTimeout(timerId);
 	}, [isEditingTitle]);
 
 	useLaneDnd({
@@ -104,6 +108,7 @@ export function LaneColumn({
 		laneRef,
 		dragHandleRef,
 		laneId: lane.id,
+		sourcePath: markdownContext.sourcePath,
 		isInteractionLocked,
 		isListView,
 		onReorderLanes,
@@ -114,7 +119,6 @@ export function LaneColumn({
 		sourcePath: markdownContext.sourcePath,
 		laneId: lane.id,
 		laneRef,
-		listRef,
 		isInteractionLocked,
 		onAddCard,
 	});
@@ -124,6 +128,7 @@ export function LaneColumn({
 		anchorEl: HTMLElement,
 		cardId: string,
 		title: string,
+		cardIndex: number,
 	) => {
 		cardTitleRef.current.set(cardId, title);
 		showCardMenu({
@@ -133,17 +138,23 @@ export function LaneColumn({
 			sourcePath: markdownContext.sourcePath,
 			cardId,
 			title,
+			laneId: lane.id,
+			cardIndex,
+			laneCardCount: lane.cards.length,
+			lanes: laneSummaries,
 			onStartEdit: startEditCard,
 			onCreateNoteFromCard,
 			onCopyCardLink,
 			onCreateEventFromCard,
 			onRemoveCard,
+			onMoveCard,
 		});
 	};
 
 	const { handleCardDragOver, handleCardDrop, handleCardDragStart, handleCardDragEnd } =
 		useLaneCardDnd({
 			laneId: lane.id,
+			laneTitle: lane.title,
 			sourcePath: markdownContext.sourcePath,
 			listRef,
 			wrapperRef,
@@ -160,7 +171,7 @@ export function LaneColumn({
 			className={
 				isListView
 					? 'w-full max-w-none min-w-0 rounded-lg border border-[var(--background-modifier-border)] bg-[var(--background-primary)] py-2'
-					: 'w-[260px] max-w-[320px] min-w-[260px] flex-none rounded-lg border border-[var(--background-modifier-border)] bg-[var(--background-primary)] py-2'
+					: 'w-[min(280px,calc(100vw-32px))] max-w-[320px] min-w-[min(260px,calc(100vw-32px))] flex-none rounded-lg border border-[var(--background-modifier-border)] bg-[var(--background-primary)] py-2 sm:w-[260px] sm:min-w-[260px]'
 			}
 			data-lane-id={lane.id}
 		>
@@ -168,6 +179,8 @@ export function LaneColumn({
 				app={markdownContext.app}
 				laneId={lane.id}
 				laneTitle={lane.title}
+				laneIds={laneSummaries.map((item) => item.id)}
+				isListView={isListView}
 				cardCount={lane.cards.length}
 				dragHandleRef={dragHandleRef}
 				isCollapsed={isCollapsed}
@@ -178,6 +191,7 @@ export function LaneColumn({
 				onStartEditTitle={() => setIsEditingTitle(true)}
 				onSubmitLaneTitle={submitLaneTitle}
 				onCancelLaneTitle={cancelLaneTitle}
+				onReorderLanes={onReorderLanes}
 				onRemoveLane={onRemoveLane}
 			/>
 			<div className="my-1 border-b border-[var(--background-modifier-border)]" />
@@ -185,7 +199,6 @@ export function LaneColumn({
 				<LaneColumnCards
 					markdownContext={markdownContext}
 					lane={lane}
-					layout={layout}
 					cardHasEventById={cardHasEventById}
 					listRef={listRef}
 					isCardDragging={isCardDragging}

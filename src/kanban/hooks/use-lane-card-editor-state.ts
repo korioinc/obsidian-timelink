@@ -1,3 +1,4 @@
+import { normalizeMarkdownNewlines } from '../../shared/frontmatter/markdown-frontmatter';
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 type UseLaneCardEditorStateParams = {
@@ -9,7 +10,7 @@ type UseLaneCardEditorStateParams = {
 };
 
 export function normalizeCardTitle(value: string): string {
-	return value.replace(/\r\n/g, '\n').trim();
+	return normalizeMarkdownNewlines(value).trim();
 }
 
 export function useLaneCardEditorState({
@@ -19,7 +20,9 @@ export function useLaneCardEditorState({
 	onAddCard,
 	onUpdateCardTitle,
 }: UseLaneCardEditorStateParams) {
+	const isSubmittingLaneRef = useRef(false);
 	const isSubmittingCardRef = useRef(false);
+	const isSubmittingCardEditRef = useRef(false);
 	const cardTitleRef = useRef(new Map<string, string>());
 	const [isAdding, setIsAdding] = useState(false);
 	const [draftTitle, setDraftTitle] = useState('');
@@ -33,14 +36,18 @@ export function useLaneCardEditorState({
 	}, [laneTitle]);
 
 	const submitLaneTitle = async () => {
+		if (isSubmittingLaneRef.current) return;
 		const title = draftLaneTitle.trim();
 		if (!title) return;
+		isSubmittingLaneRef.current = true;
 		try {
 			await onUpdateLaneTitle(laneId, title);
+			setIsEditingTitle(false);
 		} catch {
 			return;
+		} finally {
+			isSubmittingLaneRef.current = false;
 		}
-		setIsEditingTitle(false);
 	};
 
 	const cancelLaneTitle = () => {
@@ -75,18 +82,21 @@ export function useLaneCardEditorState({
 	};
 
 	const submitCardEdit = async (nextValue?: string) => {
-		if (!editingCardId) return;
+		if (isSubmittingCardEditRef.current || !editingCardId) return;
 		const title = normalizeCardTitle(nextValue ?? draftCardTitle);
 		if (!title) return;
 		const cardId = editingCardId;
+		isSubmittingCardEditRef.current = true;
 		try {
 			await onUpdateCardTitle(cardId, title);
+			setEditingCardId(null);
+			setDraftCardTitle('');
+			cardTitleRef.current.delete(cardId);
 		} catch {
 			return;
+		} finally {
+			isSubmittingCardEditRef.current = false;
 		}
-		setEditingCardId(null);
-		setDraftCardTitle('');
-		cardTitleRef.current.delete(cardId);
 	};
 
 	const cancelCardEdit = (cardId: string, fallbackTitle: string) => {

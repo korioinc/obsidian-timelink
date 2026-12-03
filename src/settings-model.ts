@@ -15,7 +15,8 @@ export const normalizeCalendarFolderPath = (value: unknown): string => {
 	if (typeof value !== 'string') return DEFAULT_SETTINGS.calendarFolderPath;
 
 	const segments: string[] = [];
-	for (const segment of value.trim().replace(/\\/g, '/').split('/')) {
+	for (const rawSegment of value.trim().replace(/\\/g, '/').split('/')) {
+		const segment = rawSegment.trim();
 		if (!segment || segment === '.') continue;
 		if (segment === '..') {
 			segments.pop();

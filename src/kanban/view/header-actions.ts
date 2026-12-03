@@ -1,13 +1,13 @@
-import { BOARD_VISIBILITY_SETTINGS } from '../constants';
-import { isVisibilitySettingEnabled } from '../services/header-visibility-utils';
+import { BOARD_VISIBILITY_SETTINGS, KANBAN_ICON } from '../constants';
+import { isVisibilitySettingEnabled, type KanbanViewMode } from '../services/board-settings';
 import type {
 	BoardVisibilitySetting,
 	BoardVisibilitySettingKey,
 	KanbanBoardSettings,
 } from '../types';
+import { showMenuAtEventOrAnchor } from './menu-position';
 import { Menu } from 'obsidian';
 
-type ViewMode = 'board' | 'table' | 'list';
 type AddAction = (icon: string, title: string, callback: (evt: MouseEvent) => void) => HTMLElement;
 
 type ActionButtons = Record<string, HTMLElement>;
@@ -45,8 +45,8 @@ type SyncHeaderButtonsOptions = {
 	onOpenMarkdown: () => void;
 	onOpenAddLaneForm: () => void;
 	onCloseAddLaneForm: () => void;
-	getViewMode: () => ViewMode;
-	onSetView: (mode: ViewMode) => void;
+	getViewMode: () => KanbanViewMode;
+	onSetView: (mode: KanbanViewMode) => void;
 };
 
 function getHeaderActionsContainer(containerEl: HTMLElement): HTMLElement | null {
@@ -124,7 +124,7 @@ function syncActionButton(
 	actionButtons: ActionButtons,
 	settings: KanbanBoardSettings | undefined,
 	options: {
-		settingKey: keyof KanbanBoardSettings;
+		settingKey: BoardVisibilitySettingKey;
 		buttonKey: string;
 		create: () => HTMLElement;
 		onDisable?: () => void;
@@ -142,16 +142,16 @@ function syncActionButton(
 
 function createBoardViewAction(
 	addAction: AddAction,
-	getViewMode: () => ViewMode,
-	onSetView: (mode: ViewMode) => void,
+	getViewMode: () => KanbanViewMode,
+	onSetView: (mode: KanbanViewMode) => void,
 ): HTMLElement {
-	return addAction('lucide-view', 'Board view', (evt) => {
+	const button = addAction('lucide-view', 'Board view', (evt) => {
 		const menu = new Menu();
 		menu
 			.addItem((item) =>
 				item
 					.setTitle('View as board')
-					.setIcon('lucide-trello')
+					.setIcon(KANBAN_ICON)
 					.setChecked(getViewMode() === 'board')
 					.onClick(() => onSetView('board')),
 			)
@@ -168,9 +168,10 @@ function createBoardViewAction(
 					.setIcon('lucide-server')
 					.setChecked(getViewMode() === 'list')
 					.onClick(() => onSetView('list')),
-			)
-			.showAtMouseEvent(evt);
+			);
+		showMenuAtEventOrAnchor(menu, evt, button);
 	});
+	return button;
 }
 
 const buildSharedActionDescriptors = ({

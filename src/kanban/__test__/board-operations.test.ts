@@ -7,9 +7,10 @@ import {
 	removeCard,
 	removeLane,
 	reorderLanesByOrder,
+	updateCardBlockId,
 	updateCardTitle,
 	updateLaneTitle,
-} from '../services/model-service.ts';
+} from '../services/board-operations.ts';
 import type { KanbanBoard } from '../types.ts';
 import { assert, test } from 'vitest';
 
@@ -98,4 +99,29 @@ void test('reorderLanesByOrder preserves unspecified lanes at the end', () => {
 void test('generateBlockId returns 6 lowercase alphanumeric characters', () => {
 	const blockId = generateBlockId();
 	assert.match(blockId, /^[a-z0-9]{6}$/);
+});
+
+void test('addLane and addCard ignore empty or whitespace-only titles', () => {
+	const board = createBoard();
+	assert.strictEqual(addLane(board, '   \n\t  '), board);
+	assert.strictEqual(addCard(board, 'lane-a', '  \r\n  '), board);
+});
+
+void test('addCard normalizes CRLF and trims whitespace', () => {
+	const board = createBoard();
+	const next = addCard(board, 'lane-b', '  Line 1\r\nLine 2  ');
+	assert.strictEqual(next.lanes[1]?.cards.length, 1);
+	assert.strictEqual(next.lanes[1]?.cards[0]?.title, 'Line 1\nLine 2');
+});
+
+void test('lane and card mutations return exact same board reference when target ID is missing', () => {
+	const board = createBoard();
+
+	assert.strictEqual(insertCardAt(board, 'missing-lane', 0, { title: 'Task' }), board);
+	assert.strictEqual(updateLaneTitle(board, 'missing-lane', 'Renamed'), board);
+	assert.strictEqual(removeLane(board, 'missing-lane'), board);
+	assert.strictEqual(updateCardTitle(board, 'missing-card', 'Renamed'), board);
+	assert.strictEqual(updateCardBlockId(board, 'missing-card', 'abc123'), board);
+	assert.strictEqual(removeCard(board, 'missing-card'), board);
+	assert.strictEqual(moveCard(board, 'missing-card', 'lane-b', 0), board);
 });

@@ -1,8 +1,9 @@
 import { formatDateKey } from '../../shared/event/model-utils';
-import { getDateKeyFromPointer as getDateKeyFromPointerInGrid } from '../../shared/event/time-grid-interactions';
-import { deriveGridByIndex, deriveIndexByDateKey } from '../services/interaction/grid';
-import { buildWeekGrid, type DayCellData } from '../utils/date-grid';
-import { useMemo, useRef } from 'preact/hooks';
+import { getDateKeyFromPointer as getDateKeyFromPointerInGrid } from '../../shared/time-grid/pointer-geometry';
+import { deriveGridByIndex, deriveIndexByDateKey } from '../services/interaction/derivers';
+import { buildMonthGrid, buildWeekGrid, type DayCellData } from '../utils/date-grid';
+import { getMonthGridDateKeyFromPoint } from '../utils/month-calendar-utils';
+import { useCallback, useMemo, useRef } from 'preact/hooks';
 
 export const buildDayGrid = (currentDate: Date): DayCellData[] => [
 	{
@@ -16,7 +17,7 @@ export const deriveDateKeysFromGrid = (grid: DayCellData[]): string[] =>
 
 type UseCalendarGridDataParams = {
 	currentDate: Date;
-	view: 'day' | 'week';
+	view: 'month' | 'week' | 'day';
 	weekStartsOn?: number;
 };
 
@@ -25,22 +26,35 @@ export const useCalendarGridData = ({
 	view,
 	weekStartsOn = 0,
 }: UseCalendarGridDataParams) => {
-	const grid = useMemo(
-		() => (view === 'day' ? buildDayGrid(currentDate) : buildWeekGrid(currentDate, weekStartsOn)),
-		[currentDate, view, weekStartsOn],
-	);
+	const grid = useMemo(() => {
+		if (view === 'day') return buildDayGrid(currentDate);
+		if (view === 'week') return buildWeekGrid(currentDate, weekStartsOn);
+		return buildMonthGrid(currentDate.getFullYear(), currentDate.getMonth() + 1, weekStartsOn);
+	}, [currentDate, view, weekStartsOn]);
 	const gridByIndex = useMemo(() => deriveGridByIndex(grid), [grid]);
 	const indexByDateKey = useMemo(() => deriveIndexByDateKey(gridByIndex), [gridByIndex]);
 	const dateKeys = useMemo(() => deriveDateKeysFromGrid(grid), [grid]);
 	const gridRef = useRef<HTMLDivElement | null>(null);
-	const getDateKeyFromPointer = (clientX: number, _clientY: number) => {
-		if (view === 'day') {
-			return dateKeys[0] ?? null;
-		}
-		const gridEl = gridRef.current;
-		if (!gridEl) return null;
-		return getDateKeyFromPointerInGrid(clientX, gridEl.getBoundingClientRect(), dateKeys);
-	};
+	const getDateKeyFromPointer = useCallback(
+		(clientX: number, clientY: number) => {
+			if (view === 'day') {
+				return dateKeys[0] ?? null;
+			}
+			const gridEl = gridRef.current;
+			if (!gridEl) return null;
+			const rect = gridEl.getBoundingClientRect();
+			if (view === 'month') {
+				return getMonthGridDateKeyFromPoint(
+					clientX,
+					clientY,
+					{ left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+					gridByIndex,
+				);
+			}
+			return getDateKeyFromPointerInGrid(clientX, rect, dateKeys);
+		},
+		[dateKeys, gridByIndex, view],
+	);
 
 	return {
 		grid,

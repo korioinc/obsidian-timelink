@@ -1,34 +1,24 @@
-import type { EventServiceCalendar } from '../shared/event/event-service';
 import type {
-	EditableEventResponse,
+	EventDayViewProps,
 	EventSegment,
 	TimeSelectionRange,
 	TimedEventPlacement,
 } from '../shared/event/types';
-import type { EventDayViewProps } from '../shared/event/view-types';
+import type { EventEntriesCalendar } from '../shared/hooks/use-event-entries-controller';
 import type { App } from 'obsidian';
-
-type TimelineCalendar = EventServiceCalendar & {
-	getDirectory: () => string;
-};
 
 export type TimelineUIProps = {
 	app: App;
-	calendar: TimelineCalendar;
+	calendar: EventEntriesCalendar;
 	onOpenNote: (path: string) => Promise<void> | void;
 };
 
-export type TimelineDayViewProps = Omit<EventDayViewProps, 'initialDate' | 'onDateChange'> & {
+export type TimelineDayViewProps = EventDayViewProps & {
 	currentDate: Date;
 };
 
-export type TimelineEventChangeHandler = (
-	next: EditableEventResponse,
-	previous: EditableEventResponse,
-) => Promise<void> | void;
-
 export type TimelineDayModel = {
-	dayCell: { date: Date; inMonth: true };
+	dayCell: { date: Date };
 	dayKey: string;
 	eventSegments: EventSegment[];
 	unscheduledTasks: EventSegment[];
@@ -40,8 +30,6 @@ export type BuildTimelineTimedVisualModelParams = {
 	dayDate: Date;
 	timedResizing: EventSegment | null;
 	timedResizeRange: TimeSelectionRange | null;
-	timedDragging: EventSegment | null;
-	timedDragRange: TimeSelectionRange | null;
 	now: Date;
 	slotMinutes: number;
 	slotHeight: number;

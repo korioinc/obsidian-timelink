@@ -2,7 +2,8 @@ import {
 	createAllDayEventSegment as createSegment,
 	createEventModalState as createModalState,
 } from '../../../shared/__test__/helpers/event-factories.ts';
-import { createEventInteractionHandlers } from '../../../shared/event/interaction-handlers.ts';
+import { createEventInteractionHandlers } from '../../../shared/event/modal-interaction.ts';
+import { handleDateClickFactory } from '../../hooks/use-calendar-interaction-handlers.ts';
 import type { CalendarEvent, CreateEventState, EventModalState, EventSegment } from '../../types';
 import { assert, test } from 'vitest';
 
@@ -27,6 +28,13 @@ const createCalendarInteractionHandlers = (params: {
 	onOpenNote: (path: string) => void;
 	notice: (message: string) => void;
 }) => {
+	const handleDateClick = handleDateClickFactory(
+		() => params.moreMenu,
+		() => params.dragging,
+		params.popoverDragRef,
+		() => params.setMoreMenu(null),
+		(next) => params.setCreateModal(next),
+	);
 	const handlers = createEventInteractionHandlers({
 		modal: params.modal,
 		setModal: params.setModal,
@@ -40,16 +48,10 @@ const createCalendarInteractionHandlers = (params: {
 		onDeleteEvent: params.onDeleteEvent,
 		onOpenNote: params.onOpenNote,
 		notice: params.notice,
-		dateClick: {
-			moreMenu: params.moreMenu,
-			setMoreMenu: params.setMoreMenu,
-			dragging: params.dragging,
-			popoverDragRef: params.popoverDragRef,
-		},
 	});
 
 	return {
-		handleDateClick: handlers.handleDateClick as NonNullable<typeof handlers.handleDateClick>,
+		handleDateClick,
 		handleEventClick: handlers.handleEventClick,
 		handleToggleCompleted: handlers.handleToggleCompleted,
 		handleModalSave: handlers.handleModalSave,

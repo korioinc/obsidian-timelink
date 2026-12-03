@@ -1,8 +1,4 @@
-import {
-	getShiftedDateRange,
-	isDateKeyInRange,
-	resolveNormalizedEventDateRange,
-} from '../../event/date-range.ts';
+import { isDateKeyInRange, resolveNormalizedEventDateRange } from '../../event/date-range.ts';
 import type { CalendarEvent } from '../../event/types.ts';
 import { assert, test } from 'vitest';
 
@@ -67,11 +63,6 @@ void test('resolveNormalizedEventDateRange clamps end key when end is before sta
 		}),
 	);
 	assert.deepEqual(range, { startKey: '2026-03-05', endKey: '2026-03-05' });
-});
-
-void test('getShiftedDateRange keeps span while moving to target start key', () => {
-	const shifted = getShiftedDateRange('2026-03-03', '2026-03-05', '2026-03-10');
-	assert.deepEqual(shifted, { start: '2026-03-10', end: '2026-03-12' });
 });
 
 void test('isDateKeyInRange includes boundaries and excludes outside keys', () => {

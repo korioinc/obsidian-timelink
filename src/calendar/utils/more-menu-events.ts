@@ -1,17 +1,43 @@
 import type { EventSegment } from '../types';
-import { orderMoreMenuPlacements } from './more-menu-order';
+import { compareEventStartTimeThenTitle } from './event-order';
 import { getWeekEventLayout } from './week-event-layout';
 
 type MoreMenuState = { dateKey: string } | null;
 
+type MoreMenuPlacementLike = {
+	weekRow: number;
+	columnStart: number;
+	spanInWeek: number;
+	segment: {
+		event: {
+			startTime?: string;
+			title?: string;
+		};
+	};
+};
+
+export const orderMoreMenuPlacements = <T extends MoreMenuPlacementLike>(placements: T[]): T[] => {
+	return [...placements].sort((a, b) => {
+		if (a.weekRow !== b.weekRow) return a.weekRow - b.weekRow;
+		if (a.columnStart !== b.columnStart) return a.columnStart - b.columnStart;
+		if (a.spanInWeek !== b.spanInWeek) return b.spanInWeek - a.spanInWeek;
+		return compareEventStartTimeThenTitle(
+			a.segment.event.startTime,
+			b.segment.event.startTime,
+			a.segment.event.title,
+			b.segment.event.title,
+		);
+	});
+};
+
 type BuildMoreMenuEventsParams = {
-	eventRows: EventSegment[][];
+	eventSegments: EventSegment[];
 	indexByDateKey: Map<string, number>;
 	moreMenu: MoreMenuState;
 };
 
 export const buildMoreMenuEvents = ({
-	eventRows,
+	eventSegments,
 	indexByDateKey,
 	moreMenu,
 }: BuildMoreMenuEventsParams): Array<{
@@ -24,7 +50,7 @@ export const buildMoreMenuEvents = ({
 	const weekStartIndex = Math.floor(index / 7) * 7;
 	const weekEndIndex = weekStartIndex + 6;
 	const layout = getWeekEventLayout(
-		eventRows,
+		eventSegments,
 		weekStartIndex,
 		weekEndIndex,
 		Number.MAX_SAFE_INTEGER,

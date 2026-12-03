@@ -1,4 +1,4 @@
-import { openNoteInWorkspace } from '../../view/open-note';
+import { openNoteInWorkspace } from '../../view/workspace-navigation';
 import { assert, test, vi } from 'vitest';
 
 type OpenNoteApp = Parameters<typeof openNoteInWorkspace>[0];

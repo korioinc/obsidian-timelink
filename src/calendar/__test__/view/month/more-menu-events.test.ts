@@ -38,7 +38,7 @@ const createSegment = (
 
 void test('buildMoreMenuEvents returns empty when menu is closed', () => {
 	const result = buildMoreMenuEvents({
-		eventRows: [],
+		eventSegments: [],
 		indexByDateKey: new Map(),
 		moreMenu: null,
 	});
@@ -48,7 +48,7 @@ void test('buildMoreMenuEvents returns empty when menu is closed', () => {
 
 void test('buildMoreMenuEvents returns empty for unknown date key', () => {
 	const result = buildMoreMenuEvents({
-		eventRows: [],
+		eventSegments: [],
 		indexByDateKey: new Map([['2026-03-01', 0]]),
 		moreMenu: { dateKey: '2026-04-01' },
 	});
@@ -56,7 +56,7 @@ void test('buildMoreMenuEvents returns empty for unknown date key', () => {
 	assert.deepEqual(result, []);
 });
 
-void test('buildMoreMenuEvents includes only placements intersecting selected day', () => {
+void test('buildMoreMenuEvents includes only placements intersecting selected day and preserves stable ordering', () => {
 	const dateKeys = createDateKeys(14);
 	const indexByDateKey = new Map(dateKeys.map((key, index) => [key, index]));
 	const inSingle = createSegment('in-single', 9, 9, dateKeys);
@@ -64,10 +64,13 @@ void test('buildMoreMenuEvents includes only placements intersecting selected da
 	const outSegment = createSegment('out', 11, 12, dateKeys);
 
 	const events = buildMoreMenuEvents({
-		eventRows: [[inSingle, inMulti, outSegment]],
+		eventSegments: [inSingle, inMulti, outSegment],
 		indexByDateKey,
 		moreMenu: { dateKey: dateKeys[9] ?? '' },
 	});
 
-	assert.deepEqual(events.map((entry) => entry.segment.id).sort(), ['in-multi', 'in-single']);
+	assert.deepEqual(
+		events.map((entry) => entry.segment.id),
+		['in-multi', 'in-single'],
+	);
 });

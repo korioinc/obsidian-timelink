@@ -1,7 +1,6 @@
-import { formatDateKey, isToday } from '../../../shared/event/model-utils';
-import type { AllDayEventInteractionHandlers } from '../../all-day-interaction-types';
-import type { EventSegment } from '../../types';
-import { getMonthAllDayMarginClass } from '../../utils/all-day-event-bar';
+import { isSameDay } from '../../../shared/event/model-utils';
+import type { EventSegment, WeekEventPlacement } from '../../types';
+import type { AllDayEventInteractionHandlers } from '../../types';
 import type { DayCellData } from '../../utils/date-grid';
 import { EVENT_ROW_GAP, EVENT_ROW_HEIGHT } from '../../utils/month-calendar-utils';
 import { getWeekEventLayout } from '../../utils/week-event-layout';
@@ -14,8 +13,8 @@ type WeekCellProps = AllDayEventInteractionHandlers & {
 	weekStartIndex: number;
 	weekEndIndex: number;
 	weekCells: WeekCellData[];
-	eventRows: EventSegment[][];
-	rowCapacity: number;
+	eventSegments: EventSegment[];
+	now?: Date;
 	anchorDateKey: string | null;
 	isSelecting: boolean;
 	draggingId: string | null;
@@ -23,18 +22,93 @@ type WeekCellProps = AllDayEventInteractionHandlers & {
 };
 
 const DAY_EVENT_TOP_PADDING = 4;
-const MORE_ROW_HEIGHT = EVENT_ROW_HEIGHT;
-const MORE_ROW_GAP = EVENT_ROW_GAP;
 const WEEK_DAY_KEYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const TODAY_BORDER_COLOR = 'color-mix(in srgb, var(--text-error) 78%, black)';
+const PRESSED_CELL_BG = 'color-mix(in srgb, var(--interactive-accent) 16%, transparent)';
+const TODAY_CELL_BG = 'color-mix(in srgb, var(--interactive-accent) 4%, transparent)';
 
-type WeekCapacityResult = {
-	containerRef: (el: HTMLDivElement | null) => void;
-	eventsRef: (el: HTMLDivElement | null) => void;
-	capacity: number;
+export const getWeekGridRowLayout = (
+	capacity: number,
+	weekRowCount: number,
+	hasOverflow: boolean,
+): { gridTemplateRows: string; moreRowGridRow: number } => {
+	if (!hasOverflow) {
+		const visibleRowCount = Math.max(1, weekRowCount);
+		return {
+			gridTemplateRows: `repeat(${visibleRowCount}, ${EVENT_ROW_HEIGHT}px)`,
+			moreRowGridRow: visibleRowCount,
+		};
+	}
+	const eventRowCount = Math.max(0, capacity - 1);
+	if (eventRowCount === 0) {
+		return {
+			gridTemplateRows: 'minmax(0, 1fr)',
+			moreRowGridRow: 1,
+		};
+	}
+	return {
+		gridTemplateRows: `repeat(${eventRowCount}, ${EVENT_ROW_HEIGHT}px) minmax(0, 1fr)`,
+		moreRowGridRow: eventRowCount + 1,
+	};
 };
 
-const useWeekCapacity = (requestedCapacity: number): WeekCapacityResult => {
+type MonthMoreIndicatorProps = {
+	hiddenCount: number;
+	dateKey: string;
+	gridRow: number;
+	columnIndex: number;
+	onMoreClick: (dateKey: string) => void;
+};
+
+export const MonthMoreIndicator = ({
+	hiddenCount,
+	dateKey,
+	gridRow,
+	columnIndex,
+	onMoreClick,
+}: MonthMoreIndicatorProps) => (
+	<div
+		className="pointer-events-none z-40 mx-0.5 flex h-full min-h-0 items-end px-0.5 pb-1 text-left sm:mx-1 sm:px-1"
+		style={{
+			gridRow,
+			gridColumn: `${columnIndex + 1} / span 1`,
+		}}
+	>
+		<span
+			role="button"
+			tabIndex={0}
+			className="pointer-events-auto min-w-0 cursor-pointer truncate text-[10px] leading-tight font-semibold text-[color:var(--text-muted)] select-none hover:text-[color:var(--text-normal)] focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)] sm:text-[11px]"
+			onPointerDown={(event) => {
+				event.stopPropagation();
+			}}
+			onClick={(event) => {
+				event.stopPropagation();
+				onMoreClick(dateKey);
+			}}
+			onKeyDown={(event) => {
+				if (event.key === 'Enter' || event.key === ' ') {
+					event.preventDefault();
+					event.stopPropagation();
+					onMoreClick(dateKey);
+				}
+			}}
+		>
+			+{hiddenCount} more
+		</span>
+	</div>
+);
+
+export const getMonthAllDayMarginClass = (placement: {
+	isSpanStart: boolean;
+	isSpanEnd: boolean;
+}): string => {
+	if (placement.isSpanStart && placement.isSpanEnd) return 'mx-1';
+	if (placement.isSpanStart) return 'ml-1';
+	if (placement.isSpanEnd) return 'mr-1';
+	return '';
+};
+
+const useWeekCapacity = () => {
 	const containerElRef = useRef<HTMLDivElement | null>(null);
 	const eventsElRef = useRef<HTMLDivElement | null>(null);
 	const [capacity, setCapacity] = useState(0);
@@ -51,30 +125,26 @@ const useWeekCapacity = (requestedCapacity: number): WeekCapacityResult => {
 				0,
 				containerRect.bottom - eventsRect.top - DAY_EVENT_TOP_PADDING,
 			);
-			if (requestedCapacity <= 0) {
-				setCapacity(0);
-				return;
-			}
-			const baseCapacity = Math.max(
+			const next = Math.max(
 				0,
 				Math.floor((availableHeight + EVENT_ROW_GAP) / (EVENT_ROW_HEIGHT + EVENT_ROW_GAP)),
 			);
-			const next = Math.min(requestedCapacity, baseCapacity);
 			setCapacity((prev) => (prev === next ? prev : next));
 		};
 
 		updateCapacity();
+		if (typeof ResizeObserver === 'undefined') return;
 		const observer = new ResizeObserver(updateCapacity);
 		observer.observe(containerEl);
 		observer.observe(eventsEl);
 		return () => observer.disconnect();
-	}, [requestedCapacity]);
+	}, []);
 
 	return {
-		containerRef: (el) => {
+		containerRef: (el: HTMLDivElement | null) => {
 			containerElRef.current = el;
 		},
-		eventsRef: (el) => {
+		eventsRef: (el: HTMLDivElement | null) => {
 			eventsElRef.current = el;
 		},
 		capacity,
@@ -85,8 +155,8 @@ export const WeekCell = ({
 	weekStartIndex,
 	weekEndIndex,
 	weekCells,
-	eventRows,
-	rowCapacity,
+	eventSegments,
+	now,
 	anchorDateKey,
 	isSelecting,
 	draggingId,
@@ -100,72 +170,34 @@ export const WeekCell = ({
 	onToggleCompleted,
 	onMoreClick,
 }: WeekCellProps) => {
-	const { containerRef, eventsRef, capacity } = useWeekCapacity(rowCapacity);
-	const measuredCapacity = rowCapacity <= 0 ? 0 : Math.max(1, Math.min(rowCapacity, capacity));
-	const hasRowCapacity = measuredCapacity > 0;
-	const layoutCapacity = hasRowCapacity ? measuredCapacity + 1 : 1;
-	const layout = useMemo(
-		() => getWeekEventLayout(eventRows, weekStartIndex, weekEndIndex, layoutCapacity),
-		[eventRows, layoutCapacity, weekEndIndex, weekStartIndex],
+	const referenceNow = now ?? new Date();
+	const { containerRef, eventsRef, capacity } = useWeekCapacity();
+
+	const fullLayout = useMemo(
+		() => getWeekEventLayout(eventSegments, weekStartIndex, weekEndIndex, capacity),
+		[capacity, eventSegments, weekEndIndex, weekStartIndex],
 	);
-	const gridTemplateRows = `repeat(${Math.max(layoutCapacity, 1)}, ${EVENT_ROW_HEIGHT}px)`;
-	const moreRowIndex = hasRowCapacity ? measuredCapacity : 0;
-	const moreRowGridRow = moreRowIndex + 1;
-	const baseHiddenCountsByDay = layout.hiddenCountsByDay;
-	const correctedHiddenCountsByDay = useMemo(() => {
-		const counts: Record<(typeof WEEK_DAY_KEYS)[number], number> = {
-			0: baseHiddenCountsByDay[0] ?? 0,
-			1: baseHiddenCountsByDay[1] ?? 0,
-			2: baseHiddenCountsByDay[2] ?? 0,
-			3: baseHiddenCountsByDay[3] ?? 0,
-			4: baseHiddenCountsByDay[4] ?? 0,
-			5: baseHiddenCountsByDay[5] ?? 0,
-			6: baseHiddenCountsByDay[6] ?? 0,
-		};
-		if (measuredCapacity <= 0) {
-			return counts;
+
+	const hasOverflow =
+		capacity <= 0
+			? WEEK_DAY_KEYS.some((dayKey) => (fullLayout.hiddenCountsByDay[dayKey] ?? 0) > 0)
+			: fullLayout.weekRowCount > capacity;
+
+	const layout = useMemo(() => {
+		if (!hasOverflow || capacity <= 0) {
+			return fullLayout;
 		}
-		const visiblePlacementCountByDay: Record<(typeof WEEK_DAY_KEYS)[number], number> = {
-			0: 0,
-			1: 0,
-			2: 0,
-			3: 0,
-			4: 0,
-			5: 0,
-			6: 0,
-		};
-		const allPlacements = [...layout.multiDayPlacements, ...layout.singleDayPlacements];
-		for (const placement of allPlacements) {
-			if (placement.weekRow !== measuredCapacity) continue;
-			const startOffset = Math.max(0, placement.columnStart - 1);
-			const endOffset = Math.min(6, startOffset + placement.spanInWeek - 1);
-			for (let offset = startOffset; offset <= endOffset; offset += 1) {
-				const dayKey = offset as (typeof WEEK_DAY_KEYS)[number];
-				visiblePlacementCountByDay[dayKey] += 1;
-			}
-		}
-		for (const dayKey of WEEK_DAY_KEYS) {
-			if (visiblePlacementCountByDay[dayKey] === 0) continue;
-			counts[dayKey] += 1;
-		}
-		return counts;
-	}, [
-		baseHiddenCountsByDay,
-		layout.multiDayPlacements,
-		layout.singleDayPlacements,
-		measuredCapacity,
-	]);
-	const hasAnyMore = WEEK_DAY_KEYS.some((dayKey) => (correctedHiddenCountsByDay[dayKey] ?? 0) > 0);
-	const visibleMultiDayPlacements = layout.multiDayPlacements.filter(
-		(placement) => placement.weekRow < moreRowIndex,
+		return getWeekEventLayout(eventSegments, weekStartIndex, weekEndIndex, capacity - 1);
+	}, [capacity, eventSegments, fullLayout, hasOverflow, weekEndIndex, weekStartIndex]);
+
+	const { gridTemplateRows, moreRowGridRow } = getWeekGridRowLayout(
+		capacity,
+		fullLayout.weekRowCount,
+		hasOverflow,
 	);
-	const visibleSingleDayPlacements = layout.singleDayPlacements.filter(
-		(placement) => placement.weekRow < moreRowIndex,
-	);
-	const renderAllDayBars = (
-		placements: typeof visibleMultiDayPlacements,
-		keyPrefix: 'multi' | 'single',
-	) =>
+	const hiddenCountsByDay = layout.hiddenCountsByDay;
+
+	const renderAllDayBars = (placements: WeekEventPlacement[], keyPrefix: 'multi' | 'single') =>
 		placements.map((placement) => (
 			<AllDayEventBar
 				key={`${keyPrefix}-${placement.segment.id}-${placement.weekRow}-${placement.columnStart}`}
@@ -177,42 +209,40 @@ export const WeekCell = ({
 				onResizeStart={onResizeStart}
 				onToggleCompleted={onToggleCompleted}
 				marginClassName={getMonthAllDayMarginClass(placement)}
-				checkboxClassName="m-0 h-[10px] w-[10px] -translate-y-[1px] cursor-pointer border-2 p-0"
-				checkboxStyle={{
-					borderColor: '#ffffff',
-					backgroundColor: placement.segment.event.completed ? '#22c55e' : 'transparent',
-				}}
 			/>
 		));
+
 	return (
 		<div className="relative grid h-full min-h-0 grid-cols-7 gap-px" ref={containerRef}>
 			{weekCells.map((cell) => {
 				const pressed = isSelecting && anchorDateKey === cell.key;
-				const today = isToday(cell.date);
+				const today = isSameDay(cell.date, referenceNow);
+				const backgroundColor = pressed ? PRESSED_CELL_BG : today ? TODAY_CELL_BG : undefined;
+				const dayNumberClass = today
+					? 'bg-[var(--interactive-accent)] text-[color:var(--text-on-accent)]'
+					: cell.inMonth
+						? 'bg-[var(--background-modifier-hover)] text-[color:var(--text-normal)]'
+						: 'bg-transparent text-[color:var(--text-faint)] opacity-[0.35]';
+
 				return (
 					<div
 						key={cell.key}
 						data-date-key={cell.key}
-						className={`relative flex h-full min-h-0 flex-col overflow-hidden bg-transparent py-2 ${
-							today ? 'bg-[color-mix(in srgb, var(--interactive-accent) 4%, transparent)]' : ''
-						} ${
-							pressed ? 'bg-[color-mix(in srgb, var(--interactive-accent) 16%, transparent)]' : ''
-						}`}
+						className="relative flex h-full min-h-0 flex-col overflow-hidden py-2"
 						style={{
+							...(backgroundColor ? { backgroundColor } : {}),
 							border: today ? '1px dotted' : '0.5px solid',
 							borderColor: today
 								? TODAY_BORDER_COLOR
 								: 'color-mix(in srgb, var(--background-modifier-border) 38%, transparent)',
 						}}
 						onClick={() => onDateClick(cell.key)}
-						onPointerDown={() => onSelectionStart(cell.key)}
+						onPointerDown={(event) => onSelectionStart(cell.key, event)}
 						onPointerEnter={() => onSelectionHover(cell.key)}
 					>
-						<div className="mx-1 flex items-center justify-start pb-1 pl-2">
+						<div className="mx-0.5 flex items-center justify-start pb-0.5 pl-1 sm:mx-1 sm:pb-1 sm:pl-2">
 							<div
-								className={`inline-flex h-6 w-6 items-center justify-center rounded-full bg-[var(--background-modifier-hover)] text-[11px] font-semibold text-[color:var(--text-normal)] ${
-									cell.inMonth ? '' : 'bg-transparent text-[color:var(--text-faint)] opacity-[0.35]'
-								} ${today ? 'bg-[var(--interactive-accent)] text-[color:var(--text-on-accent)]' : ''}`}
+								className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold sm:h-6 sm:w-6 sm:text-[11px] ${dayNumberClass}`}
 							>
 								{cell.date.getDate()}
 							</div>
@@ -221,7 +251,10 @@ export const WeekCell = ({
 				);
 			})}
 
-			<div className="pointer-events-none absolute inset-x-0 top-10 bottom-0 z-20" ref={eventsRef}>
+			<div
+				className="pointer-events-none absolute inset-x-0 top-8 bottom-0 z-20 sm:top-10"
+				ref={eventsRef}
+			>
 				<div
 					className="relative h-full w-full"
 					style={{
@@ -232,40 +265,22 @@ export const WeekCell = ({
 						paddingTop: `${DAY_EVENT_TOP_PADDING}px`,
 					}}
 				>
-					{renderAllDayBars(visibleMultiDayPlacements, 'multi')}
-					{renderAllDayBars(visibleSingleDayPlacements, 'single')}
-					{hasAnyMore &&
+					{renderAllDayBars(layout.multiDayPlacements, 'multi')}
+					{renderAllDayBars(layout.singleDayPlacements, 'single')}
+					{hasOverflow &&
 						weekCells.map((cell, columnIndex) => {
 							const dayKey = columnIndex as (typeof WEEK_DAY_KEYS)[number];
-							const hiddenCount = correctedHiddenCountsByDay[dayKey] ?? 0;
-							const displayCount = hiddenCount;
-							if (displayCount <= 0) return null;
-							const dateKey = formatDateKey(cell.date);
+							const hiddenCount = hiddenCountsByDay[dayKey] ?? 0;
+							if (hiddenCount <= 0) return null;
 							return (
-								<div
+								<MonthMoreIndicator
 									key={`more-${cell.key}`}
-									className="pointer-events-auto z-40 mx-1 flex items-center text-left text-[11px] font-semibold"
-									style={{
-										gridRow: moreRowGridRow,
-										gridColumn: `${columnIndex + 1} / span 1`,
-										height: `${MORE_ROW_HEIGHT}px`,
-										marginTop: `${MORE_ROW_GAP / 2}px`,
-										marginBottom: `${MORE_ROW_GAP / 2}px`,
-									}}
-									onPointerDown={(event) => {
-										event.stopPropagation();
-									}}
-								>
-									<span
-										className="cursor-pointer truncate text-[color:var(--text-muted)] hover:text-[color:var(--text-normal)]"
-										onClick={(event) => {
-											event.stopPropagation();
-											onMoreClick(dateKey);
-										}}
-									>
-										+{displayCount} more
-									</span>
-								</div>
+									hiddenCount={hiddenCount}
+									dateKey={cell.key}
+									gridRow={moreRowGridRow}
+									columnIndex={columnIndex}
+									onMoreClick={onMoreClick}
+								/>
 							);
 						})}
 				</div>

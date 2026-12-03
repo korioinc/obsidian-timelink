@@ -1,10 +1,9 @@
 import {
+	EMPTY_TIME_SELECTION,
 	getDateKeyFromPointer,
-	getMinutesFromPointer,
 	getMinutesFromY,
 	normalizeTimeSelection,
-	snapMinutes,
-} from '../../../shared/event/time-grid-interactions.ts';
+} from '../../../shared/time-grid/pointer-geometry.ts';
 import { assert, test } from 'vitest';
 
 const rect = {
@@ -44,15 +43,12 @@ void test('getDateKeyFromPointer resolves dynamic columns and clamps boundaries'
 
 void test('minute helpers snap and clamp pointer values', () => {
 	assert.strictEqual(getMinutesFromY(275, rect.top, 28), 60);
-	assert.strictEqual(getMinutesFromPointer(275, rect, 28), (75 / 28) * 30);
-	assert.strictEqual(snapMinutes(77, 30), 60);
-	assert.strictEqual(snapMinutes(2000, 30), 1440);
+	assert.strictEqual(getMinutesFromY(-100, rect.top, 28, 30), 0);
+	assert.strictEqual(getMinutesFromY(99999, rect.top, 28, 30), 1440);
 });
 
 void test('minute helpers support custom step granularity', () => {
 	assert.strictEqual(getMinutesFromY(275, rect.top, 28, 10), 20);
-	assert.strictEqual(getMinutesFromPointer(275, rect, 28, 10), (75 / 28) * 10);
-	assert.strictEqual(snapMinutes(77, 10), 70);
 	const range = normalizeTimeSelection(
 		{
 			isSelecting: true,
@@ -159,4 +155,14 @@ void test('normalizeTimeSelection returns null when anchor or hover is incomplet
 		}),
 		null,
 	);
+});
+
+void test('EMPTY_TIME_SELECTION has neutral default values', () => {
+	assert.deepEqual(EMPTY_TIME_SELECTION, {
+		isSelecting: false,
+		anchorDateKey: null,
+		anchorMinutes: null,
+		hoverDateKey: null,
+		hoverMinutes: null,
+	});
 });

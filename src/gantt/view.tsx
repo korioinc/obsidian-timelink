@@ -1,74 +1,88 @@
-import { createNotice } from '../shared/services/notice-service';
+import { MountedItemView } from '../shared/view/mounted-item-view';
+import { runActionWithErrorNotice } from '../shared/view/workspace-navigation';
 import { GanttHeader } from './_components/GanttHeader';
 import { GanttStatePanel } from './_components/GanttStatePanel';
 import { GanttYearGrid } from './_components/GanttYearGrid';
+import { GANTT_VIEW_ICON, GANTT_VIEW_TYPE } from './constants';
 import { useGanttData } from './hooks/use-gantt-data';
 import type { GanttPluginContext } from './types';
+import type { WorkspaceLeaf } from 'obsidian';
 import { render } from 'preact';
-import { useCallback, useMemo, useState } from 'preact/hooks';
+import { useCallback } from 'preact/hooks';
 
-type GanttRootProps = {
-	plugin: GanttPluginContext;
-};
-
-const GanttRoot = ({ plugin }: GanttRootProps) => {
-	const [scrollToTodayRequestKey, setScrollToTodayRequestKey] = useState(0);
-	const notice = useMemo(createNotice, []);
+const GanttRoot = ({ plugin }: { plugin: GanttPluginContext }) => {
 	const {
-		errorMessage,
-		isLoading,
 		yearView,
-		selectedYear,
-		goToCurrentYear,
-		goToNextYear,
+		year,
+		isLoading,
+		errorMessage,
+		scrollToTodayRequestKey,
 		goToPrevYear,
+		goToNextYear,
+		goToToday,
 	} = useGanttData(plugin);
 
-	const handleToday = () => {
-		goToCurrentYear();
-		setScrollToTodayRequestKey((current) => current + 1);
-	};
 	const handleOpenBoard = useCallback(
-		async (boardPath: string) => {
-			try {
-				await plugin.openKanbanBoard(boardPath);
-			} catch (error) {
-				console.error('Failed to open kanban board from gantt', error);
-				notice('Failed to open kanban board.');
-			}
+		(boardPath: string) => {
+			void runActionWithErrorNotice(
+				'Failed to open kanban board from gantt',
+				'Failed to open kanban board.',
+				() => plugin.openKanbanBoard(boardPath),
+			);
 		},
-		[notice, plugin],
+		[plugin],
 	);
 
 	return (
-		<div className="flex h-full w-full flex-col overflow-hidden bg-[var(--background-primary)]">
+		<div className="flex h-full min-h-0 flex-1 flex-col bg-[var(--background-primary)]">
 			<GanttHeader
-				year={selectedYear}
+				year={year}
 				onPrevYear={goToPrevYear}
 				onNextYear={goToNextYear}
-				onCurrentYear={handleToday}
+				onCurrentYear={goToToday}
 			/>
-			{isLoading ? (
-				<GanttStatePanel message="Loading gantt data..." />
-			) : errorMessage ? (
+			{errorMessage ? (
 				<GanttStatePanel message={errorMessage} tone="error" />
+			) : isLoading ? (
+				<GanttStatePanel message="Loading gantt chart..." />
 			) : yearView.rows.length === 0 ? (
-				<GanttStatePanel message={`No dated kanban events found for ${selectedYear}.`} />
+				<GanttStatePanel message={`No linked calendar events found in ${year}.`} />
 			) : (
 				<GanttYearGrid
+					view={yearView}
 					onOpenBoard={handleOpenBoard}
 					scrollToTodayRequestKey={scrollToTodayRequestKey}
-					view={yearView}
 				/>
 			)}
 		</div>
 	);
 };
 
-export const mountGanttUI = (containerEl: HTMLElement, plugin: GanttPluginContext): void => {
-	render(<GanttRoot plugin={plugin} />, containerEl);
-};
+export class TimeLinkGanttView extends MountedItemView {
+	private plugin: GanttPluginContext;
 
-export const unmountGanttUI = (containerEl: HTMLElement): void => {
-	render(null, containerEl);
-};
+	constructor(leaf: WorkspaceLeaf, plugin: GanttPluginContext) {
+		super(leaf);
+		this.plugin = plugin;
+	}
+
+	getViewType(): string {
+		return GANTT_VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return 'Gantt';
+	}
+
+	getIcon(): string {
+		return GANTT_VIEW_ICON;
+	}
+
+	protected mountMountedView(container: HTMLElement): void {
+		render(<GanttRoot plugin={this.plugin} />, container);
+	}
+
+	protected unmountMountedView(containerEl: HTMLElement): void {
+		render(null, containerEl);
+	}
+}

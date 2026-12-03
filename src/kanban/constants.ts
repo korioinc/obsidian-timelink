@@ -1,5 +1,5 @@
 export const KANBAN_VIEW_TYPE = 'timelink-kanban';
-export const KANBAN_ICON = 'lucide-trello';
+export const KANBAN_ICON = 'lucide-square-kanban';
 
 export const DEFAULT_LANES: string[] = ['Todo', 'Doing', 'Done'];
 

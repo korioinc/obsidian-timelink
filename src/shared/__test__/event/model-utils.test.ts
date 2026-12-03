@@ -1,9 +1,6 @@
-import {
-	assignColumns,
-	isTimedEvent,
-	resolveEffectiveTimedEventRange,
-} from '../../event/model-utils.ts';
+import { isTimedEvent, resolveEffectiveTimedEventRange } from '../../event/model-utils.ts';
 import type { CalendarEvent } from '../../event/types.ts';
+import { assignColumns } from '../../time-grid/timed-events-grid.ts';
 import { createTimedEventSegment } from '../helpers/event-factories.ts';
 import { assert, test } from 'vitest';
 
@@ -68,10 +65,10 @@ void test('assignColumns preserves stable ordering, lowest available columns, an
 		})),
 		[
 			{ id: 'B', column: 0, columnCount: 3 },
-			{ id: 'A', column: 1, columnCount: 2 },
+			{ id: 'A', column: 1, columnCount: 3 },
 			{ id: 'C', column: 1, columnCount: 3 },
 			{ id: 'D', column: 2, columnCount: 3 },
-			{ id: 'E', column: 1, columnCount: 2 },
+			{ id: 'E', column: 1, columnCount: 3 },
 		],
 	);
 });

@@ -1,4 +1,6 @@
-import { createEventFromCard } from '../services/card-action-service.ts';
+import { createNoteFromCard, removeCardWithLinkedCleanup } from '../services/card-actions.ts';
+import { createEventFromCard } from '../services/card-event-creation.ts';
+import { ensureCardTextFile } from '../services/card-link-resolver.ts';
 import type { KanbanBoard } from '../types.ts';
 import { assert, test, vi } from 'vitest';
 
@@ -47,12 +49,19 @@ const createHarness = (
 	} = {},
 ) => {
 	const calls: string[] = [];
+	const deleteEventOptions: Array<{ skipLinkedCardCleanup?: boolean } | undefined> = [];
 	const notices: string[] = [];
 	const filesByPath = new Map<string, MockTFile | MockTFolder>();
 	const frontmatterByPath = new Map<string, Record<string, unknown>>();
 	const boardFile = createFile('Boards/Board.md');
 	const board = createBoard();
 	filesByPath.set(boardFile.path, boardFile);
+	let cardTitle = Object.prototype.hasOwnProperty.call(options, 'initialCardEventValue')
+		? '[[Cards/Task|Task]]'
+		: 'Task';
+	if (board.lanes[0]?.cards[0]) {
+		board.lanes[0].cards[0].title = cardTitle;
+	}
 	if (Object.prototype.hasOwnProperty.call(options, 'initialCardEventValue')) {
 		const cardFile = createFile(CARD_PATH);
 		filesByPath.set(cardFile.path, cardFile);
@@ -60,7 +69,6 @@ const createHarness = (
 			[CARD_EVENT_PROPERTY]: options.initialCardEventValue,
 		});
 	}
-	let cardTitle = 'Task';
 	let frontmatterFailureConsumed = false;
 	let createEventFailureConsumed = false;
 
@@ -118,34 +126,37 @@ const createHarness = (
 	};
 
 	const calendar = {
-		getCalendar: () => ({
-			createEvent: () => {
-				calls.push('createEvent');
-				if (options.failureStage === 'create-event' && !createEventFailureConsumed) {
-					createEventFailureConsumed = true;
-					return Promise.reject(new Error('create event failed'));
-				}
-				if (options.resolveCreatedEventAsFolder) {
-					const eventFolder = new MockTFolder();
-					eventFolder.path = EVENT_PATH;
-					filesByPath.set(eventFolder.path, eventFolder);
-				} else if (options.resolveCreatedEvent !== false) {
-					const eventFile = createFile(EVENT_PATH);
-					filesByPath.set(eventFile.path, eventFile);
-					frontmatterByPath.set(eventFile.path, {});
-				}
-				return Promise.resolve({ file: { path: EVENT_PATH } });
-			},
-			deleteEvent: () => {
-				calls.push('deleteEvent');
-				if (options.deleteEventError) {
-					return Promise.reject(new Error('delete event failed'));
-				}
-				filesByPath.delete(EVENT_PATH);
-				frontmatterByPath.delete(EVENT_PATH);
-				return Promise.resolve();
-			},
-		}),
+		createEvent: () => {
+			calls.push('createEvent');
+			if (options.failureStage === 'create-event' && !createEventFailureConsumed) {
+				createEventFailureConsumed = true;
+				return Promise.reject(new Error('create event failed'));
+			}
+			if (options.resolveCreatedEventAsFolder) {
+				const eventFolder = new MockTFolder();
+				eventFolder.path = EVENT_PATH;
+				filesByPath.set(eventFolder.path, eventFolder);
+			} else if (options.resolveCreatedEvent !== false) {
+				const eventFile = createFile(EVENT_PATH);
+				filesByPath.set(eventFile.path, eventFile);
+				frontmatterByPath.set(eventFile.path, {});
+			}
+			return Promise.resolve({ file: { path: EVENT_PATH } });
+		},
+		deleteEvent: (_location: unknown, deleteOptions?: { skipLinkedCardCleanup?: boolean }) => {
+			calls.push('deleteEvent');
+			deleteEventOptions.push(deleteOptions);
+			if (options.deleteEventError) {
+				return Promise.reject(new Error('delete event failed'));
+			}
+			if (!deleteOptions?.skipLinkedCardCleanup) {
+				const cardFm = frontmatterByPath.get(CARD_PATH);
+				if (cardFm) delete cardFm[CARD_EVENT_PROPERTY];
+			}
+			filesByPath.delete(EVENT_PATH);
+			frontmatterByPath.delete(EVENT_PATH);
+			return Promise.resolve();
+		},
 	};
 
 	const context = {
@@ -154,8 +165,6 @@ const createHarness = (
 		board,
 		calendar,
 		getTodayDateKey: () => '2026-03-02',
-		cardEventProperty: CARD_EVENT_PROPERTY,
-		eventCardProperty: EVENT_CARD_PROPERTY,
 		getCardTitle: () => cardTitle,
 		ensureCardBlockId: () => Promise.resolve(null),
 		notice: (message: string) => {
@@ -176,6 +185,7 @@ const createHarness = (
 	return {
 		calls,
 		context,
+		deleteEventOptions,
 		filesByPath,
 		frontmatterByPath,
 		notices,
@@ -337,13 +347,13 @@ void test('createEventFromCard restores an existing card note property during ro
 	await runMuted(() => createEventFromCard(harness.context as never, 'card-1'));
 
 	assert.deepEqual(harness.calls, [
-		'updateCard',
 		'createEvent',
 		`frontmatter:${EVENT_PATH}`,
 		`frontmatter:${CARD_PATH}`,
 		`frontmatter:${CARD_PATH}`,
 		'deleteEvent',
 	]);
+	assert.deepEqual(harness.deleteEventOptions, [{ skipLinkedCardCleanup: true }]);
 	assert.strictEqual(harness.frontmatterByPath.get(CARD_PATH)?.[CARD_EVENT_PROPERTY], null);
 	assert.deepEqual(harness.notices, [
 		'Failed to create event from card. The incomplete event was removed; the card note was kept for retry.',
@@ -389,4 +399,100 @@ void test('createEventFromCard preserves the event when a partial card link cann
 	assert.deepEqual(harness.notices, [
 		'Event creation was incomplete. Links may be partially saved, so the event and card note were kept for recovery.',
 	]);
+});
+
+void test('createEventFromCard allocates a unique card note path instead of reusing an unrelated existing note', async () => {
+	const harness = createHarness();
+	const unrelatedExisting = createFile(CARD_PATH);
+	harness.filesByPath.set(CARD_PATH, unrelatedExisting);
+	harness.frontmatterByPath.set(CARD_PATH, {});
+
+	await createEventFromCard(harness.context as never, 'card-1');
+
+	assert.strictEqual(harness.calls[0], 'createCardNote:Cards/Task 1.md');
+	assert.strictEqual(harness.frontmatterByPath.get(CARD_PATH)?.[CARD_EVENT_PROPERTY], undefined);
+});
+
+void test('ensureCardTextFile strips trailing dots from generated note filenames', async () => {
+	const createdPaths: string[] = [];
+	const app = {
+		fileManager: {
+			getNewFileParent: () => ({ path: 'Cards' }),
+		},
+		vault: {
+			getAbstractFileByPath: () => null,
+			create: (path: string) => {
+				createdPaths.push(path);
+				return Promise.resolve({ path });
+			},
+		},
+	};
+
+	const created = await ensureCardTextFile(app as never, 'Boards/Main.md', 'Release v1...');
+
+	assert.deepEqual(createdPaths, ['Cards/Release v1.md']);
+	assert.strictEqual(created.path, 'Cards/Release v1.md');
+});
+
+void test('unified per-card lock blocks concurrent remove or note creation during createEventFromCard', async () => {
+	const harness = createHarness();
+	let releaseEventCreation!: () => void;
+	const eventCreationGate = new Promise<void>((resolve) => {
+		releaseEventCreation = resolve;
+	});
+
+	harness.context.calendar.createEvent = async () => {
+		harness.calls.push('createEvent:start');
+		await eventCreationGate;
+		harness.calls.push('createEvent:end');
+		const eventFile = createFile(EVENT_PATH);
+		harness.filesByPath.set(EVENT_PATH, eventFile);
+		harness.frontmatterByPath.set(EVENT_PATH, {});
+		return { file: { path: EVENT_PATH }, lineNumber: undefined };
+	};
+
+	const inFlightCreate = createEventFromCard(harness.context as never, 'card-1');
+	await vi.waitFor(() => {
+		assert.include(harness.calls, 'createEvent:start');
+	});
+
+	let removeMutated = false;
+	await removeCardWithLinkedCleanup({
+		app: harness.context.app as never,
+		board: createBoard(),
+		sourceFile: { path: 'Boards/Board.md' },
+		cardId: 'card-1',
+		calendar: harness.context.calendar,
+		applyBoardMutation: () => {
+			removeMutated = true;
+			return Promise.resolve(true);
+		},
+		notice: () => undefined,
+	});
+	await createNoteFromCard(harness.context as never, 'card-1');
+
+	assert.strictEqual(removeMutated, false);
+	assert.strictEqual(harness.calls.filter((call) => call.startsWith('createCardNote:')).length, 1);
+
+	releaseEventCreation();
+	await inFlightCreate;
+	assert.include(harness.calls, 'createEvent:end');
+});
+
+void test('createEventFromCard blocks duplicate creation when stale metadataCache omits timelinkEvent present on disk', async () => {
+	const harness = createHarness({
+		initialCardEventValue: undefined,
+	});
+	const appVault = harness.context.app.vault as typeof harness.context.app.vault & {
+		read?: () => Promise<string>;
+	};
+	appVault.read = () =>
+		Promise.resolve(
+			['---', `${CARD_EVENT_PROPERTY}: "[[Events/Existing.md]]"`, '---', ''].join('\n'),
+		);
+
+	await createEventFromCard(harness.context as never, 'card-1');
+
+	assert.strictEqual(harness.calls.includes('createEvent'), false);
+	assert.deepEqual(harness.notices, ['Card already links to an event.']);
 });

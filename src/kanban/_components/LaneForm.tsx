@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 type AddLaneFormProps = {
 	onSubmit: (title: string) => Promise<void>;
 	onCancel: () => void;
+	anchorEl?: HTMLElement | null;
 };
 
 type SubmitLaneFormOptions = AddLaneFormProps & {
@@ -36,7 +37,7 @@ export const submitLaneForm = async ({
 	onCancel();
 };
 
-export function AddLaneForm({ onSubmit, onCancel }: AddLaneFormProps): h.JSX.Element {
+export function AddLaneForm({ onSubmit, onCancel, anchorEl }: AddLaneFormProps): h.JSX.Element {
 	const [title, setTitle] = useState('');
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const inputRef = useRef<HTMLInputElement>(null);
@@ -52,16 +53,16 @@ export function AddLaneForm({ onSubmit, onCancel }: AddLaneFormProps): h.JSX.Ele
 			(typeof window === 'undefined' ? null : window.activeDocument);
 		if (!listenerDocument) return;
 		const EventNode = listenerDocument.defaultView?.Node;
-		const handlePointerDown = (event: MouseEvent) => {
+		const handlePointerDown = (event: PointerEvent) => {
 			const target = event.target;
 			if (!EventNode || !(target instanceof EventNode)) return;
-			if (formRef.current?.contains(target)) return;
+			if (formRef.current?.contains(target) || anchorEl?.contains(target)) return;
 			onCancel();
 		};
 
-		listenerDocument.addEventListener('mousedown', handlePointerDown, true);
-		return () => listenerDocument.removeEventListener('mousedown', handlePointerDown, true);
-	}, [onCancel]);
+		listenerDocument.addEventListener('pointerdown', handlePointerDown, true);
+		return () => listenerDocument.removeEventListener('pointerdown', handlePointerDown, true);
+	}, [anchorEl, onCancel]);
 
 	const submit = async () => {
 		await submitLaneForm({
@@ -88,6 +89,7 @@ export function AddLaneForm({ onSubmit, onCancel }: AddLaneFormProps): h.JSX.Ele
 					value={title}
 					onInput={(event) => setTitle(event.currentTarget.value)}
 					onKeyDown={(event) => {
+						if (event.isComposing) return;
 						if (event.key === 'Enter') {
 							event.preventDefault();
 							void submit();
@@ -97,7 +99,7 @@ export function AddLaneForm({ onSubmit, onCancel }: AddLaneFormProps): h.JSX.Ele
 						}
 					}}
 				/>
-				<div className="flex items-center justify-end gap-2">
+				<div className="timelink-button-group flex items-center justify-end gap-2">
 					<button
 						type="button"
 						className="timelink-add-list-submit h-8 rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] px-3 text-[11px] font-semibold text-[color:var(--text-muted)] hover:border-[var(--background-modifier-border-hover)] hover:text-[color:var(--text-normal)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"

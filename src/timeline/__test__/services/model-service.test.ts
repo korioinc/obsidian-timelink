@@ -30,12 +30,12 @@ const createEntry = (
 ): EditableEventResponse => [createEvent(eventOverrides), createLocation(path)];
 
 void test('buildTimelineHeaderTitle prepends today marker only for current day', () => {
-	const todayTitle = buildTimelineHeaderTitle(new Date());
+	const fixedNow = new Date(2026, 2, 15, 10, 0, 0);
+	const todayTitle = buildTimelineHeaderTitle(new Date(2026, 2, 15, 0, 0, 0), fixedNow);
 	assert.strictEqual(todayTitle.startsWith('🟢 '), true);
 
-	const nonToday = new Date();
-	nonToday.setDate(nonToday.getDate() - 2);
-	const nonTodayTitle = buildTimelineHeaderTitle(nonToday);
+	const nonToday = new Date(2026, 2, 13, 0, 0, 0);
+	const nonTodayTitle = buildTimelineHeaderTitle(nonToday, fixedNow);
 	assert.strictEqual(nonTodayTitle.startsWith('🟢 '), false);
 });
 
@@ -82,8 +82,6 @@ void test('buildTimelineTimedVisualModel derives timed placements and now indica
 		dayDate: dayModel.dayCell.date,
 		timedResizing: null,
 		timedResizeRange: null,
-		timedDragging: null,
-		timedDragRange: null,
 		now: new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 30),
 		slotMinutes: TIMELINE_SLOT_MINUTES,
 		slotHeight: TIMELINE_SLOT_HEIGHT,
@@ -114,8 +112,6 @@ void test('buildTimelineTimedVisualModel renders overnight timed event without e
 		dayDate: startDayModel.dayCell.date,
 		timedResizing: null,
 		timedResizeRange: null,
-		timedDragging: null,
-		timedDragRange: null,
 		now: new Date(2026, 5, 12, 19, 0),
 		slotMinutes: TIMELINE_SLOT_MINUTES,
 		slotHeight: TIMELINE_SLOT_HEIGHT,
@@ -142,8 +138,6 @@ void test('buildTimelineTimedVisualModel renders overnight timed event without e
 		dayDate: nextDayModel.dayCell.date,
 		timedResizing: null,
 		timedResizeRange: null,
-		timedDragging: null,
-		timedDragRange: null,
 		now: new Date(2026, 5, 13, 0, 30),
 		slotMinutes: TIMELINE_SLOT_MINUTES,
 		slotHeight: TIMELINE_SLOT_HEIGHT,

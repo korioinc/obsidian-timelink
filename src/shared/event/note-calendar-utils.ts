@@ -1,24 +1,12 @@
+import { normalizeHexColor } from '../utils/normalize-hex-color';
+import { isValidDateKey } from './model-utils';
 import type { CalendarEvent } from './types';
 
-const INVALID_FILENAME_CHARS_PATTERN = /[\\/:*?"<>|]/g;
-
-const sanitizeFilenameBasename = (raw: string): string => {
-	const normalized = raw
-		.replace(INVALID_FILENAME_CHARS_PATTERN, ' ')
-		.replace(/\s+/g, ' ')
-		.trim()
-		.replace(/\.+$/g, '')
-		.trim();
-	return normalized || 'Untitled event';
-};
-
-export const buildEventFilename = (event: CalendarEvent): string => {
-	const base = `${event.date ?? ''} ${event.title}`.trim();
-	return `${sanitizeFilenameBasename(base)}.md`;
-};
+export const parseEventCreator = (value: unknown): CalendarEvent['creator'] =>
+	value === 'kanban' || value === 'calendar' || value === 'timeline' ? value : undefined;
 
 export const toEventFromFrontmatter = (
-	frontmatter: Partial<CalendarEvent>,
+	frontmatter: Partial<CalendarEvent> & Record<string, unknown>,
 	fallbackTitle: string,
 ): CalendarEvent => {
 	const title =
@@ -30,5 +18,18 @@ export const toEventFromFrontmatter = (
 		...frontmatter,
 		title,
 		allDay,
+		id:
+			typeof frontmatter.id === 'string' && frontmatter.id.trim()
+				? frontmatter.id.trim()
+				: undefined,
+		date: isValidDateKey(frontmatter.date) ? frontmatter.date : undefined,
+		endDate: isValidDateKey(frontmatter.endDate) ? frontmatter.endDate : undefined,
+		startDate: isValidDateKey(frontmatter.startDate) ? frontmatter.startDate : undefined,
+		startTime: typeof frontmatter.startTime === 'string' ? frontmatter.startTime : undefined,
+		endTime: typeof frontmatter.endTime === 'string' ? frontmatter.endTime : undefined,
+		color: normalizeHexColor(frontmatter.color) ?? undefined,
+		completed: typeof frontmatter.completed === 'boolean' ? frontmatter.completed : undefined,
+		taskEvent: typeof frontmatter.taskEvent === 'boolean' ? frontmatter.taskEvent : undefined,
+		creator: parseEventCreator(frontmatter.creator),
 	};
 };

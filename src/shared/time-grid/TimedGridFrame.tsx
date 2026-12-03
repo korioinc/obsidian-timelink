@@ -3,14 +3,12 @@ import type { ComponentChildren } from 'preact';
 type TimedGridFrameProps = {
 	outerClassName: string;
 	axisClassName: string;
-	gridContainerClassName?: string;
 	gridClassName: string;
 	timeGridHeight: string;
 	showNowIndicator: boolean;
 	nowTop: number;
 	timeGridRef: { current: HTMLDivElement | null };
 	onTimeGridPointerDown: (event: PointerEvent) => void;
-	onTimeGridPointerMove: (event: PointerEvent) => void;
 	onTimedEventDragOver: (event: DragEvent) => void;
 	onTimedEventDrop: (event: DragEvent) => void;
 	renderAxisLabels: () => ComponentChildren;
@@ -20,14 +18,12 @@ type TimedGridFrameProps = {
 export const TimedGridFrame = ({
 	outerClassName,
 	axisClassName,
-	gridContainerClassName = 'relative min-h-0 flex-1 overflow-x-hidden',
 	gridClassName,
 	timeGridHeight,
 	showNowIndicator,
 	nowTop,
 	timeGridRef,
 	onTimeGridPointerDown,
-	onTimeGridPointerMove,
 	onTimedEventDragOver,
 	onTimedEventDrop,
 	renderAxisLabels,
@@ -48,12 +44,11 @@ export const TimedGridFrame = ({
 			) : null}
 			{renderAxisLabels()}
 		</div>
-		<div className={gridContainerClassName}>
+		<div className="relative min-h-0 flex-1 overflow-x-hidden">
 			<div
 				ref={timeGridRef}
 				className={gridClassName}
 				onPointerDown={onTimeGridPointerDown}
-				onPointerMove={onTimeGridPointerMove}
 				onDragOver={onTimedEventDragOver}
 				onDrop={onTimedEventDrop}
 			>

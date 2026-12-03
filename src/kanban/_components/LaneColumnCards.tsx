@@ -7,7 +7,6 @@ import { h, type TargetedDragEvent } from 'preact';
 type LaneColumnCardsProps = {
 	markdownContext: CardTitleMarkdownContext;
 	lane: KanbanBoard['lanes'][number];
-	layout: 'board' | 'list';
 	cardHasEventById: Map<string, boolean>;
 	listRef: { current: HTMLUListElement | null };
 	isCardDragging: boolean;
@@ -24,6 +23,7 @@ type LaneColumnCardsProps = {
 		anchorEl: HTMLElement,
 		cardId: string,
 		title: string,
+		cardIndex: number,
 	) => void;
 	handleCardDragOver: (event: TargetedDragEvent<HTMLUListElement>) => void;
 	handleCardDrop: (event: TargetedDragEvent<HTMLUListElement>) => void;
@@ -44,7 +44,6 @@ type LaneColumnCardsProps = {
 export const LaneColumnCards = ({
 	markdownContext,
 	lane,
-	layout,
 	cardHasEventById,
 	listRef,
 	isCardDragging,
@@ -72,7 +71,7 @@ export const LaneColumnCards = ({
 		<>
 			<ul
 				ref={listRef}
-				className="m-0 flex list-none flex-col gap-2 px-1.5 py-1"
+				className="m-0 flex min-h-[48px] list-none flex-col gap-2 px-1.5 py-1"
 				data-lane-id={lane.id}
 				onDragOver={handleCardDragOver}
 				onDrop={handleCardDrop}
@@ -103,41 +102,33 @@ export const LaneColumnCards = ({
 								onSubmit={(nextValue) => void submitCardEdit(nextValue)}
 								onCancel={() => cancelCardEdit(card.id, card.title)}
 								containerClassName="flex items-center gap-1.5"
-								inputClassName="h-6 w-full rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-primary)] text-[9px] text-[color:var(--text-normal)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--text-accent)]"
+								inputClassName="h-6 w-full rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-primary)] text-xs text-[color:var(--text-normal)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--text-accent)]"
 								contentStyle={{
 									padding: '4px 8px',
-									lineHeight: '14px',
-									fontSize: '10px',
+									lineHeight: '16px',
+									fontSize: '12px',
 								}}
-								buttonSize="sm"
 							/>
 						) : (
 							<div className="relative">
 								<div className="flex items-center gap-1">
-									{layout === 'board' && cardHasEventById.get(card.id) === true && (
+									{cardHasEventById.get(card.id) === true && (
 										<span className="shrink-0 align-middle leading-none" aria-hidden="true">
 											🗓️
 										</span>
 									)}
 									<CardTitleRenderer title={card.title} markdownContext={markdownContext} />
 								</div>
-								<span
-									role="button"
-									tabIndex={0}
-									className="absolute top-0 right-0 inline-flex h-5 w-5 items-center justify-center rounded-sm text-[color:var(--text-muted)] hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]"
+								<button
+									type="button"
+									className="timelink-icon-btn timelink-icon-btn--compact-desktop absolute top-0 right-0 inline-flex shrink-0 cursor-pointer items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
 									aria-label="More options"
 									onClick={(event) =>
-										openCardOptions(event, event.currentTarget, card.id, card.title)
+										openCardOptions(event, event.currentTarget, card.id, card.title, index)
 									}
-									onKeyDown={(event) => {
-										if (event.key === 'Enter' || event.key === ' ') {
-											event.preventDefault();
-											openCardOptions(event, event.currentTarget, card.id, card.title);
-										}
-									}}
 								>
 									<MenuIcon size={14} />
-								</span>
+								</button>
 							</div>
 						)}
 					</li>
@@ -157,7 +148,6 @@ export const LaneColumnCards = ({
 								containerClassName="flex items-center gap-2"
 								inputClassName="h-6 w-full rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-primary)] text-xs text-[color:var(--text-normal)] focus-within:outline focus-within:outline-2 focus-within:outline-[var(--text-accent)]"
 								actionContainerClassName="flex items-center gap-2"
-								buttonSize="sm"
 								contentStyle={{
 									padding: '4px 10px',
 									lineHeight: '14px',

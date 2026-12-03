@@ -6,10 +6,11 @@ import {
 	buildModalActionHandlers,
 	createGridEventClickHandler,
 	handleCreateSaveFactory,
-	handleDateClickFactory,
 	handleModalSaveFactory,
 	handleToggleCompletedFactory,
+	type ModalInFlightRefs,
 } from '../../../shared/event/modal-interaction.ts';
+import { handleDateClickFactory } from '../../hooks/use-calendar-interaction-handlers.ts';
 import type { CalendarEvent, CreateEventState, EventSegment } from '../../types';
 import { assert, test } from 'vitest';
 
@@ -534,4 +535,79 @@ void test('editing a continuation segment preserves the event start date', () =>
 	});
 
 	assert.strictEqual(savedDate, '2026-03-05');
+});
+
+void test('handleModalSaveFactory deduplicates concurrent submits, recovers on sync throw, and ignores stale active modal closes', async () => {
+	const segment = createSegment({ title: 'First', date: '2026-03-05', allDay: true });
+	const modalA = createModalState(segment);
+	const modalB = createModalState(
+		createSegment({ title: 'Second', date: '2026-03-06', allDay: true }),
+	);
+	let activeModal: typeof modalA | null = modalA;
+	let resolveSave: (value: boolean) => void = () => undefined;
+	let saveCalls = 0;
+	const closedModals: Array<unknown> = [];
+	const notices: string[] = [];
+	const savingRef: ModalInFlightRefs['saving'] = { current: false };
+
+	const handleModalSave = handleModalSaveFactory(
+		() => activeModal,
+		() => {
+			saveCalls += 1;
+			return new Promise<boolean>((resolve) => {
+				resolveSave = resolve;
+			});
+		},
+		(next) => {
+			closedModals.push(next);
+			activeModal = next;
+		},
+		(message) => notices.push(message),
+		savingRef,
+	);
+
+	const draft = {
+		title: 'Updated',
+		date: '2026-03-05',
+		allDay: true,
+		taskEvent: false,
+		isCompleted: false,
+		startTime: '',
+		endTime: '',
+		color: '',
+	};
+
+	handleModalSave(draft);
+	handleModalSave(draft);
+	assert.strictEqual(saveCalls, 1);
+	assert.strictEqual(savingRef.current, true);
+
+	// Switch active modal before first save settles.
+	activeModal = modalB;
+	resolveSave(true);
+	await Promise.resolve();
+	await Promise.resolve();
+	assert.strictEqual(savingRef.current, false);
+	assert.deepEqual(closedModals, []);
+	assert.strictEqual(activeModal, modalB);
+
+	// Sync throw resets savingRef cleanly.
+	const errorSpy = console.error;
+	console.error = () => undefined;
+	try {
+		const throwingSave = handleModalSaveFactory(
+			() => modalB,
+			() => {
+				throw new Error('sync boom');
+			},
+			() => undefined,
+			(message) => notices.push(message),
+			savingRef,
+		);
+		throwingSave(draft);
+		assert.strictEqual(savingRef.current, false);
+		assert.deepEqual(notices, ['Failed to save the event.']);
+	} finally {
+		console.error = errorSpy;
+	}
 });

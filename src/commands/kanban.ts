@@ -1,28 +1,24 @@
 import {
+	canOfferOpenActiveKanbanBoard,
 	inspectKanbanBoardFile,
 	readCachedKanbanMarker,
 	resolveKanbanOpenDecision,
-} from '../kanban/services/board-open-policy';
+} from '../kanban/services/board-policy';
 import { KanbanView } from '../kanban/view';
-import { openCreateKanbanModal } from '../kanban/view/modal';
-import type TimeLinkPlugin from '../main';
-import { canOfferOpenActiveKanbanBoard } from './kanban-command-policy';
+import { openCreateKanbanModal } from '../kanban/view/create-board-modal';
+import type { TimeLinkKanbanCommandHost } from '../plugin-context';
 import { Notice, TFile } from 'obsidian';
 
-function getActiveKanbanView(plugin: TimeLinkPlugin): KanbanView | null {
-	const activeLeaf =
-		plugin.app.workspace.getMostRecentLeaf?.() ?? plugin.app.workspace.getLeaf(false);
-	const activeView = activeLeaf?.view;
-	if (activeView instanceof KanbanView) return activeView;
-	const view = plugin.app.workspace.getActiveViewOfType(KanbanView);
-	if (view) return view;
-	const leaves = plugin.app.workspace.getLeavesOfType('timelink-kanban');
-	const leafView = leaves[0]?.view;
-	return leafView instanceof KanbanView ? leafView : null;
+function getActiveKanbanView(plugin: TimeLinkKanbanCommandHost): KanbanView | null {
+	const activeLeaf = plugin.app.workspace.getMostRecentLeaf?.();
+	if (activeLeaf?.view instanceof KanbanView) {
+		return activeLeaf.view;
+	}
+	return plugin.app.workspace.getActiveViewOfType(KanbanView);
 }
 
 async function inspectAndOpenActiveBoard(
-	plugin: TimeLinkPlugin,
+	plugin: TimeLinkKanbanCommandHost,
 	file: TFile,
 	requiresInspection: boolean,
 ): Promise<void> {
@@ -52,7 +48,7 @@ async function inspectAndOpenActiveBoard(
 	}
 }
 
-export function registerKanbanCommands(plugin: TimeLinkPlugin): void {
+export function registerKanbanCommands(plugin: TimeLinkKanbanCommandHost): void {
 	plugin.addCommand({
 		id: 'create-kanban-board',
 		name: 'Create kanban board',

@@ -1,46 +1,21 @@
-import { createNotice } from '../shared/services/notice-service';
+import { MountedItemView } from '../shared/view/mounted-item-view';
+import { runActionWithErrorNotice } from '../shared/view/workspace-navigation';
 import { KanbanBoardCard } from './_components/kanban-board-card';
-import { KANBAN_LIST_MAX_DEPTH } from './constants';
+import { KANBAN_LIST_VIEW_ICON, KANBAN_LIST_VIEW_TYPE } from './constants';
 import { useKanbanListData } from './hooks/use-kanban-list-data';
-import type { KanbanListPluginContext } from './types';
-import type { TFile } from 'obsidian';
+import type { KanbanListItem, KanbanListPluginContext } from './types';
+import type { WorkspaceLeaf } from 'obsidian';
 import { render } from 'preact';
 import { useCallback, useMemo } from 'preact/hooks';
 
-type KanbanListUIProps = {
-	plugin: KanbanListPluginContext;
-};
-
-const notice = createNotice();
-
-const isTFileLike = (file: unknown): file is TFile => {
-	if (!file || typeof file !== 'object') return false;
-	const candidate = file as { path?: unknown; extension?: unknown };
-	return typeof candidate.path === 'string' && typeof candidate.extension === 'string';
-};
-
-export const runKanbanListAction = async (
-	label: string,
-	failureMessage: string,
-	action: () => Promise<void>,
-): Promise<void> => {
-	try {
-		await action();
-	} catch (error) {
-		console.error(label, error);
-		notice(failureMessage);
-	}
-};
-
-const KanbanListRoot = ({ plugin }: KanbanListUIProps) => {
-	const { errorMessage, isLoading, isRefreshing, items, reloadList, scheduleReload } =
-		useKanbanListData(plugin.app);
+const KanbanListRoot = ({ plugin }: { plugin: KanbanListPluginContext }) => {
+	const { items, isLoading, errorMessage, reload } = useKanbanListData(plugin.app);
 	const dateFormatter = useMemo(
 		() =>
 			new Intl.DateTimeFormat(undefined, {
 				year: 'numeric',
-				month: '2-digit',
-				day: '2-digit',
+				month: 'short',
+				day: 'numeric',
 				hour: '2-digit',
 				minute: '2-digit',
 			}),
@@ -48,87 +23,91 @@ const KanbanListRoot = ({ plugin }: KanbanListUIProps) => {
 	);
 
 	const handleOpenBoard = useCallback(
-		(path: string) => {
-			const target = plugin.app.vault.getAbstractFileByPath(path);
-			if (!isTFileLike(target)) {
-				notice('Kanban file not found.');
-				void scheduleReload();
-				return;
-			}
-			void runKanbanListAction('Failed to open kanban board', 'Failed to open kanban board.', () =>
-				plugin.kanbanManager.openBoard(target),
+		(item: KanbanListItem) => {
+			void runActionWithErrorNotice(
+				'Failed to open kanban board',
+				'Failed to open kanban board.',
+				() => plugin.openKanbanBoard(item.path),
 			);
 		},
-		[plugin.app.vault, plugin.kanbanManager, scheduleReload],
+		[plugin],
 	);
 
+	const handleRefresh = useCallback(() => {
+		void runActionWithErrorNotice(
+			'Failed to refresh kanban boards',
+			'Failed to refresh kanban boards.',
+			reload,
+		);
+	}, [reload]);
+
 	return (
-		<div className="flex h-full w-full flex-col overflow-hidden p-4">
-			<div className="mb-3 flex items-center justify-between gap-3">
-				<div className="text-lg font-semibold">Kanban boards</div>
+		<div className="flex h-full min-h-0 flex-1 flex-col bg-[var(--background-primary)]">
+			<div className="flex shrink-0 items-center justify-between border-b border-[var(--background-modifier-border)] px-4 py-3">
+				<div className="text-lg font-semibold text-[color:var(--text-normal)]">Kanban list</div>
 				<button
 					type="button"
-					disabled={isRefreshing}
-					aria-busy={isRefreshing}
-					className={`!cursor-pointer rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] px-3 py-1.5 text-xs font-medium text-[color:var(--text-normal)] transition hover:bg-[var(--background-secondary-alt)] active:translate-y-[1px] ${
-						isRefreshing ? 'opacity-60' : ''
-					}`}
-					onClick={() => {
-						void runKanbanListAction(
-							'Failed to refresh kanban boards',
-							'Failed to refresh kanban boards.',
-							() => reloadList(true),
-						);
-					}}
+					className="rounded-md border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] px-3 py-1.5 text-sm font-medium text-[color:var(--text-normal)] transition hover:bg-[var(--background-secondary-alt)]"
+					onClick={handleRefresh}
 				>
-					<span className="inline-flex items-center gap-1.5">
-						{isRefreshing ? (
-							<span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[var(--text-muted)] border-t-[var(--text-normal)]" />
-						) : null}
-						{isRefreshing ? 'Refreshing...' : 'Refresh'}
-					</span>
+					Refresh
 				</button>
 			</div>
-			<div className="mb-4 text-xs text-[color:var(--text-muted)]">
-				Only notes with `kanban-plugin` inside depth {KANBAN_LIST_MAX_DEPTH} are shown.
+			<div className="min-h-0 flex-1 overflow-y-auto p-4">
+				{errorMessage ? (
+					<div className="rounded-lg border border-dashed border-[var(--background-modifier-error)] p-4 text-sm text-[color:var(--text-error)]">
+						{errorMessage}
+					</div>
+				) : isLoading ? (
+					<div className="rounded-lg border border-dashed border-[var(--background-modifier-border)] p-4 text-sm text-[color:var(--text-muted)]">
+						Loading kanban boards...
+					</div>
+				) : items.length === 0 ? (
+					<div className="rounded-lg border border-dashed border-[var(--background-modifier-border)] p-4 text-sm text-[color:var(--text-muted)]">
+						No kanban boards found.
+					</div>
+				) : (
+					<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+						{items.map((item) => (
+							<KanbanBoardCard
+								key={item.path}
+								dateFormatter={dateFormatter}
+								item={item}
+								onOpenBoard={handleOpenBoard}
+							/>
+						))}
+					</div>
+				)}
 			</div>
-			{isLoading ? (
-				<div className="mt-8 rounded-lg border border-dashed border-[var(--background-modifier-border)] p-4 text-sm text-[color:var(--text-muted)]">
-					Loading kanban boards...
-				</div>
-			) : errorMessage ? (
-				<div className="mt-8 rounded-lg border border-dashed border-[var(--background-modifier-error)] p-4 text-sm text-[color:var(--text-error)]">
-					{errorMessage}
-				</div>
-			) : items.length === 0 ? (
-				<div className="mt-8 rounded-lg border border-dashed border-[var(--background-modifier-border)] p-4 text-sm text-[color:var(--text-muted)]">
-					No kanban boards found.
-				</div>
-			) : (
-				<div className="grid grid-cols-1 gap-3 overflow-y-auto pb-2 md:grid-cols-2 lg:grid-cols-4">
-					{items.map((item) => (
-						<KanbanBoardCard
-							dateFormatter={dateFormatter}
-							key={item.path}
-							item={item}
-							onOpenBoard={(nextItem) => {
-								handleOpenBoard(nextItem.path);
-							}}
-						/>
-					))}
-				</div>
-			)}
 		</div>
 	);
 };
 
-export const mountKanbanListUI = (
-	containerEl: HTMLElement,
-	plugin: KanbanListPluginContext,
-): void => {
-	render(<KanbanListRoot plugin={plugin} />, containerEl);
-};
+export class TimeLinkKanbanListView extends MountedItemView {
+	private plugin: KanbanListPluginContext;
 
-export const unmountKanbanListUI = (containerEl: HTMLElement): void => {
-	render(null, containerEl);
-};
+	constructor(leaf: WorkspaceLeaf, plugin: KanbanListPluginContext) {
+		super(leaf);
+		this.plugin = plugin;
+	}
+
+	getViewType(): string {
+		return KANBAN_LIST_VIEW_TYPE;
+	}
+
+	getDisplayText(): string {
+		return 'Kanban list';
+	}
+
+	getIcon(): string {
+		return KANBAN_LIST_VIEW_ICON;
+	}
+
+	protected mountMountedView(container: HTMLElement): void {
+		render(<KanbanListRoot plugin={this.plugin} />, container);
+	}
+
+	protected unmountMountedView(containerEl: HTMLElement): void {
+		render(null, containerEl);
+	}
+}

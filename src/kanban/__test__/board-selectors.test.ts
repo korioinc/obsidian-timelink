@@ -3,7 +3,7 @@ import {
 	findCardBlockId,
 	findCardById,
 	hasCard,
-} from '../services/model-service.ts';
+} from '../services/board-operations.ts';
 import type { KanbanBoard } from '../types.ts';
 import { assert, test } from 'vitest';
 

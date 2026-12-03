@@ -167,8 +167,8 @@ void test('saveEventEntry keeps uncertain state for reload instead of claiming a
 
 	await saveEventEntry(deps, next, previous);
 
-	assert.strictEqual(reloadCount(), 2);
-	assert.deepEqual(notices, ['The event may be partially saved. Reloading the calendar.']);
+	assert.strictEqual(reloadCount(), 1);
+	assert.deepEqual(notices, ['The event may be partially saved. Reloading events.']);
 	assert.strictEqual(harness.getState()[0]?.[0].title, 'After');
 	assert.strictEqual(harness.getState()[0]?.[1].file.path, 'calendar/after.md');
 });
@@ -228,7 +228,7 @@ void test('createEventEntry passes timeline creator and appends new entry', asyn
 	assert.strictEqual((createPayload as { creator?: string } | null)?.creator, 'timeline');
 	assert.strictEqual(harness.getState().length, 1);
 	assert.strictEqual(harness.getState()[0]?.[0].title, 'Created event');
-	assert.strictEqual(harness.getState()[0]?.[0].creator, undefined);
+	assert.strictEqual(harness.getState()[0]?.[0].creator, 'timeline');
 	assert.strictEqual(harness.getState()[0]?.[1].file.path, 'calendar/created.md');
 });
 

@@ -1,24 +1,29 @@
-import { isTimedEvent, toMinutes } from '../../shared/event/model-utils';
+import {
+	compareDateKey,
+	MINUTES_IN_DAY,
+	resolveEffectiveTimedEventRange,
+} from '../../shared/event/model-utils';
 import type { EditableEventResponse } from '../../shared/event/types';
-import { buildEventRowsWithLocations, deriveGridByIndex } from '../services/interaction/grid';
+import {
+	buildEventSegmentsWithLocations,
+	deriveGridByIndex,
+} from '../services/interaction/derivers';
 import type { EventSegment } from '../types';
 import { buildWeekGrid } from '../utils/date-grid';
 import { useMemo } from 'preact/hooks';
+
+type ListTimedEntry = {
+	segment: EventSegment;
+	startMinutes: number;
+	endMinutes: number;
+};
 
 type ListSection = {
 	date: Date;
 	key: string;
 	allDay: EventSegment[];
-	timed: EventSegment[];
+	timed: ListTimedEntry[];
 };
-
-const getSortMinutes = (segment: EventSegment) => {
-	if (!isTimedEvent(segment.event)) return Number.POSITIVE_INFINITY;
-	return toMinutes(segment.event.startTime) ?? Number.POSITIVE_INFINITY;
-};
-
-const isAllDayEvent = (segment: EventSegment) =>
-	segment.event.allDay || !isTimedEvent(segment.event);
 
 const resolveSegmentRange = (
 	segment: EventSegment,
@@ -42,41 +47,68 @@ const resolveSegmentRange = (
 	return { startIndex, endIndex };
 };
 
+type EffectiveTimedRange = NonNullable<ReturnType<typeof resolveEffectiveTimedEventRange>>;
+
+const resolveTimedDisplayRangeForDay = (
+	effectiveRange: EffectiveTimedRange,
+	dayKey: string,
+): { startMinutes: number; endMinutes: number } => {
+	const startMinutes = dayKey === effectiveRange.startKey ? effectiveRange.startMinutes : 0;
+	const endMinutes =
+		compareDateKey(dayKey, effectiveRange.endKey) < 0 ? MINUTES_IN_DAY : effectiveRange.endMinutes;
+	return { startMinutes, endMinutes };
+};
+
 export const buildListSections = (
 	gridByIndex: Array<{ date: Date; key: string }>,
-	flattened: EventSegment[],
+	segments: EventSegment[],
 ): ListSection[] => {
-	const sections = gridByIndex.map((cell) => ({
+	const sections: ListSection[] = gridByIndex.map((cell) => ({
 		date: cell.date,
 		key: cell.key,
-		allDay: [] as EventSegment[],
-		timed: [] as EventSegment[],
+		allDay: [],
+		timed: [],
 	}));
 	if (sections.length === 0) return sections;
 
 	const indexByDateKey = new Map(gridByIndex.map((cell, index) => [cell.key, index]));
 	const maxIndex = sections.length - 1;
 
-	for (const segment of flattened) {
+	for (const segment of segments) {
 		const range = resolveSegmentRange(segment, gridByIndex, indexByDateKey);
 		if (!range) continue;
 		const startIndex = Math.max(0, range.startIndex);
 		const endIndex = Math.min(maxIndex, range.endIndex);
 		if (startIndex > endIndex) continue;
-		const allDay = isAllDayEvent(segment);
+		const effectiveRange = segment.event.allDay
+			? null
+			: resolveEffectiveTimedEventRange(segment.event);
 		for (let index = startIndex; index <= endIndex; index += 1) {
 			const section = sections[index];
 			if (!section) continue;
-			if (allDay) {
+			if (!effectiveRange) {
 				section.allDay.push(segment);
 			} else {
-				section.timed.push(segment);
+				const { startMinutes, endMinutes } = resolveTimedDisplayRangeForDay(
+					effectiveRange,
+					section.key,
+				);
+				section.timed.push({
+					segment,
+					startMinutes,
+					endMinutes,
+				});
 			}
 		}
 	}
 
 	for (const section of sections) {
-		section.timed.sort((a, b) => getSortMinutes(a) - getSortMinutes(b));
+		section.timed.sort(
+			(a, b) =>
+				a.startMinutes - b.startMinutes ||
+				a.endMinutes - b.endMinutes ||
+				a.segment.event.title.toLowerCase().localeCompare(b.segment.event.title.toLowerCase()),
+		);
 	}
 
 	return sections;
@@ -88,11 +120,10 @@ export const useListSections = (
 ): ListSection[] => {
 	const weekGrid = useMemo(() => buildWeekGrid(currentDate, 0), [currentDate]);
 	const gridByIndex = useMemo(() => deriveGridByIndex(weekGrid), [weekGrid]);
-	const eventRows = useMemo(
-		() => buildEventRowsWithLocations(events, weekGrid),
+	const eventSegments = useMemo(
+		() => buildEventSegmentsWithLocations(events, weekGrid),
 		[events, weekGrid],
 	);
-	const flattened = useMemo(() => eventRows.flat(), [eventRows]);
 
-	return useMemo(() => buildListSections(gridByIndex, flattened), [flattened, gridByIndex]);
+	return useMemo(() => buildListSections(gridByIndex, eventSegments), [eventSegments, gridByIndex]);
 };

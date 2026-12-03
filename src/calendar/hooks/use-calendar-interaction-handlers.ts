@@ -2,17 +2,19 @@ import {
 	useEventInteractionHandlers,
 	type UseEventInteractionHandlersParams,
 } from '../../shared/hooks/use-event-interaction-handlers';
-import type { CreateEventState, EventModalState } from '../types';
-import type { EventSegment } from '../types';
-import { useCallback, useState } from 'preact/hooks';
+import { buildEmptyCreateEventState } from '../services/interaction/selection';
+import type { CreateEventState, EventModalState, EventSegment } from '../types';
+import { useCallback, useMemo, useRef, useState } from 'preact/hooks';
 
-type UseCalendarInteractionHandlersParams = Omit<UseEventInteractionHandlersParams, 'dateClick'> & {
-	dateClick?: {
-		moreMenu: { dateKey: string } | null;
-		setMoreMenu: (next: { dateKey: string } | null) => void;
-		dragging: EventSegment | null;
-		popoverDragRef: { current: boolean };
-	};
+type DateClickParams = {
+	moreMenu: { dateKey: string } | null;
+	setMoreMenu: (next: { dateKey: string } | null) => void;
+	dragging: EventSegment | null;
+	popoverDragRef: { current: boolean };
+};
+
+type UseCalendarInteractionHandlersParams = UseEventInteractionHandlersParams & {
+	dateClick?: DateClickParams;
 };
 
 type CalendarModalState = {
@@ -51,6 +53,23 @@ export const useCalendarMoreMenuState = (): CalendarMoreMenuState => {
 	};
 };
 
+export const handleDateClickFactory = (
+	getMoreMenu: () => { dateKey: string } | null,
+	getDragging: () => EventSegment | null,
+	popoverDragRef: { current: boolean },
+	closeMoreMenu: () => void,
+	setCreateModal: (next: CreateEventState) => void,
+) => {
+	return (dateKey: string) => {
+		if (getDragging() || popoverDragRef.current) return;
+		if (getMoreMenu()) {
+			closeMoreMenu();
+			return;
+		}
+		setCreateModal(buildEmptyCreateEventState(dateKey));
+	};
+};
+
 export const useCalendarInteractionHandlers = ({
 	app,
 	modal,
@@ -66,6 +85,28 @@ export const useCalendarInteractionHandlers = ({
 	onDeleteEvent,
 	onOpenNote,
 }: UseCalendarInteractionHandlersParams) => {
+	const fallbackPopoverDragRef = useRef(false);
+	const latestDateClickRef = useRef(dateClick);
+	const latestSetCreateModalRef = useRef(setCreateModal);
+	latestDateClickRef.current = dateClick;
+	latestSetCreateModalRef.current = setCreateModal;
+
+	const handleDateClick = useMemo(
+		() =>
+			handleDateClickFactory(
+				() => latestDateClickRef.current?.moreMenu ?? null,
+				() => latestDateClickRef.current?.dragging ?? null,
+				{
+					get current() {
+						return (latestDateClickRef.current?.popoverDragRef ?? fallbackPopoverDragRef).current;
+					},
+				},
+				() => latestDateClickRef.current?.setMoreMenu(null),
+				(next) => latestSetCreateModalRef.current(next),
+			),
+		[],
+	);
+
 	const handlers = useEventInteractionHandlers({
 		app,
 		modal,
@@ -79,17 +120,7 @@ export const useCalendarInteractionHandlers = ({
 		onCreateEvent,
 		onDeleteEvent,
 		onOpenNote,
-		dateClick: {
-			moreMenu: dateClick?.moreMenu ?? null,
-			setMoreMenu: dateClick?.setMoreMenu ?? (() => undefined),
-			dragging: dateClick?.dragging ?? null,
-			popoverDragRef: dateClick?.popoverDragRef ?? { current: false },
-		},
 	});
-	const handleDateClick = handlers.handleDateClick;
-	if (!handleDateClick) {
-		throw new Error('Calendar date click handler was not initialized.');
-	}
 
 	return {
 		handleDateClick,

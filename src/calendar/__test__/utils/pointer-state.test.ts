@@ -1,7 +1,7 @@
 import {
-	deriveTimeSelectionPointerState,
 	deriveTimedPointerState,
-} from '../../../shared/event/time-grid-interactions.ts';
+	resolveTimeSelectionPointerInfo,
+} from '../../../shared/time-grid/pointer-geometry.ts';
 import { assert, test } from 'vitest';
 
 const rect = {
@@ -62,11 +62,13 @@ void test('deriveTimedPointerState returns null when width is zero', () => {
 	assert.strictEqual(state, null);
 });
 
-void test('deriveTimeSelectionPointerState returns date key and grid-snapped minutes', () => {
-	const state = deriveTimeSelectionPointerState({
-		clientX: 760,
-		clientY: 310,
-		rect,
+void test('resolveTimeSelectionPointerInfo returns date key and grid-snapped minutes', () => {
+	const state = resolveTimeSelectionPointerInfo({
+		event: {
+			currentTarget: { getBoundingClientRect: () => rect },
+			clientX: 760,
+			clientY: 310,
+		} as unknown as PointerEvent,
 		dateKeys: [
 			'2026-03-01',
 			'2026-03-02',

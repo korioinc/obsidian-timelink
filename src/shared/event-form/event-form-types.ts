@@ -1,18 +1,12 @@
+import type { EventDraft } from '../event/event-draft';
 import type { RefObject } from 'preact';
 
-export type EventFormDraft = {
-	title: string;
-	date: string;
-	endDate?: string;
-	allDay: boolean;
-	taskEvent: boolean;
-	isCompleted: boolean;
-	startTime: string;
-	endTime: string;
-	color: string;
-};
+type EventFormMode = 'create' | 'edit';
+
+export type EventFormDraft = EventDraft;
 
 export type EventFormProps = {
+	mode: EventFormMode;
 	headerTitle?: string;
 	title: string;
 	date: string;
@@ -25,15 +19,13 @@ export type EventFormProps = {
 	color?: string;
 	primaryActionLabel: string;
 	secondaryActionLabel?: string;
-	tertiaryActionLabel?: string;
 	allDayLabel: string;
 	taskEventLabel: string;
 	completedLabel: string;
 	noteActionLabel?: string;
 	titlePlaceholder?: string;
-	primaryAction: (draft: EventFormDraft) => void;
+	primaryAction: (draft: EventFormDraft) => Promise<void> | void;
 	secondaryAction?: () => void;
-	tertiaryAction?: () => void;
 	noteAction?: () => void;
 	onClose: () => void;
 	titleRef?: RefObject<HTMLInputElement>;

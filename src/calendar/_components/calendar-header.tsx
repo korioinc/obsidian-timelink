@@ -11,10 +11,10 @@ type CalendarHeaderProps = {
 };
 
 const VIEW_OPTIONS: CalendarHeaderView[] = [
-	{ value: 'month', label: 'month' },
-	{ value: 'week', label: 'week' },
-	{ value: 'day', label: 'day' },
-	{ value: 'list', label: 'list' },
+	{ value: 'month', label: 'Month' },
+	{ value: 'week', label: 'Week' },
+	{ value: 'day', label: 'Day' },
+	{ value: 'list', label: 'List' },
 ];
 
 export const CalendarHeader = ({
@@ -26,15 +26,16 @@ export const CalendarHeader = ({
 	onViewChange,
 }: CalendarHeaderProps): JSX.Element => (
 	<div
-		className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--background-modifier-border)] px-2 py-3"
+		className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--background-modifier-border)] px-1 py-2 sm:mb-4 sm:gap-3 sm:px-2 sm:py-3"
 		style={{
 			borderColor: 'color-mix(in srgb, var(--background-modifier-border) 26%, transparent)',
 		}}
 	>
 		<div className="flex items-center gap-2">
 			<button
-				className="h-8 w-8 border border-transparent bg-[var(--background-secondary)] text-[color:var(--text-normal)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]"
+				className="timelink-calendar-nav-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
 				type="button"
+				aria-label="Previous"
 				onPointerDown={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
@@ -48,8 +49,9 @@ export const CalendarHeader = ({
 				←
 			</button>
 			<button
-				className="h-8 w-8 border border-transparent bg-[var(--background-secondary)] text-[color:var(--text-normal)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]"
+				className="timelink-calendar-nav-icon-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
 				type="button"
+				aria-label="Next"
 				onPointerDown={(event) => {
 					event.preventDefault();
 					event.stopPropagation();
@@ -63,7 +65,7 @@ export const CalendarHeader = ({
 				→
 			</button>
 			<button
-				className="h-8 border border-transparent bg-[var(--background-secondary)] px-3 text-[11px] font-semibold tracking-[0.18em] text-[color:var(--text-muted)] uppercase transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]"
+				className="timelink-calendar-nav-btn inline-flex shrink-0 cursor-pointer items-center justify-center rounded-md tracking-[0.18em] uppercase transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
 				type="button"
 				onPointerDown={(event) => {
 					event.preventDefault();
@@ -75,26 +77,21 @@ export const CalendarHeader = ({
 					onToday();
 				}}
 			>
-				today
+				Today
 			</button>
 		</div>
-		<div className="text-[26px] font-semibold tracking-tight text-[color:var(--text-normal)]">
+		<div className="text-lg font-semibold tracking-tight text-[color:var(--text-normal)] sm:text-[26px]">
 			{title}
 		</div>
-		<div className="isolate inline-flex rounded-md">
-			{VIEW_OPTIONS.map((option, index) => {
+		<div className="flex w-full items-center gap-2 sm:w-auto">
+			{VIEW_OPTIONS.map((option) => {
 				const isActive = option.value === viewMode;
-				const isFirst = index === 0;
-				const isLast = index === VIEW_OPTIONS.length - 1;
 				return (
-					<div
+					<button
+						type="button"
 						aria-pressed={isActive}
-						className={`relative inline-flex h-8 min-w-[64px] cursor-pointer items-center justify-center rounded-none px-3 text-xs tracking-[0.16em] uppercase transition focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)] active:translate-y-[1px] ${
-							isFirst ? 'rounded-l-md' : ''
-						} ${isLast ? 'rounded-r-md' : ''} ${index > 0 ? '-ml-px' : ''} ${
-							isActive
-								? 'z-10 border border-[var(--interactive-accent)] bg-[var(--interactive-accent)] font-bold text-[color:var(--text-on-accent)] shadow-sm'
-								: 'border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] font-medium text-[color:var(--text-muted)] hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]'
+						className={`timelink-calendar-view-btn relative inline-flex min-w-0 flex-1 cursor-pointer items-center justify-center rounded-md tracking-[0.08em] uppercase transition focus-visible:z-10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)] active:translate-y-[1px] sm:min-w-[64px] sm:flex-none sm:tracking-[0.16em] ${
+							isActive ? 'z-10' : ''
 						}`}
 						key={option.value}
 						onPointerDown={(event) => {
@@ -106,18 +103,9 @@ export const CalendarHeader = ({
 							event.stopPropagation();
 							onViewChange(option.value);
 						}}
-						onKeyDown={(event) => {
-							if (event.key === 'Enter' || event.key === ' ') {
-								event.preventDefault();
-								event.stopPropagation();
-								onViewChange(option.value);
-							}
-						}}
-						role="button"
-						tabIndex={0}
 					>
 						{option.label}
-					</div>
+					</button>
 				);
 			})}
 		</div>

@@ -1,18 +1,16 @@
+import { CardTitleRenderer, type CardTitleMarkdownContext } from '../_components/CardTitleRenderer';
 import { LaneColumn } from '../_components/LaneColumn';
 import { AddLaneForm } from '../_components/LaneForm';
 import type { KanbanBoard, KanbanRootActionHandlers } from '../types';
-import { preventUnhandled } from '@atlaskit/pragmatic-drag-and-drop/prevent-unhandled';
-import type { App, Component } from 'obsidian';
+import { reconcileBoardDomOrder } from '../utils/card-dnd';
+import { resolveAddLanePopoverStyle } from '../utils/popover-position';
+import { type LaneMenuSummary } from './card-menu';
 import { Fragment, h } from 'preact';
 import { createPortal } from 'preact/compat';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 
-export type KanbanRootProps = KanbanRootActionHandlers & {
-	markdownContext: {
-		app: App;
-		component: Component;
-		sourcePath: string;
-	};
+type KanbanRootProps = KanbanRootActionHandlers & {
+	markdownContext: CardTitleMarkdownContext;
 	board: KanbanBoard | null;
 	viewMode: 'board' | 'table' | 'list';
 	showAddLaneForm: boolean;
@@ -44,19 +42,45 @@ export function KanbanRoot({
 	onMoveCardFromOtherBoard,
 }: KanbanRootProps): h.JSX.Element {
 	const wrapperRef = useRef<HTMLDivElement>(null);
+	const boardRef = useRef<KanbanBoard | null>(board);
+	boardRef.current = board;
 	const [anchorRect, setAnchorRect] = useState<DOMRect | null>(addLaneAnchorRect ?? null);
 	const [isCardDragging, setIsCardDragging] = useState(false);
+
+	const handleMoveCardWithDomSync = useCallback(
+		async (cardId: string, laneId: string, index: number) => {
+			try {
+				await onMoveCard(cardId, laneId, index);
+			} finally {
+				if (wrapperRef.current && boardRef.current) {
+					reconcileBoardDomOrder(wrapperRef.current, boardRef.current);
+				}
+			}
+		},
+		[onMoveCard],
+	);
+
+	const handleReorderLanesWithDomSync = useCallback(
+		async (order: string[]) => {
+			try {
+				await onReorderLanes(order);
+			} finally {
+				if (wrapperRef.current && boardRef.current) {
+					reconcileBoardDomOrder(wrapperRef.current, boardRef.current);
+				}
+			}
+		},
+		[onReorderLanes],
+	);
+
+	const handleCardDragStart = useCallback(() => setIsCardDragging(true), []);
+	const handleCardDragEnd = useCallback(() => setIsCardDragging(false), []);
 
 	useEffect(() => {
 		if (!showAddLaneForm) return;
 		const rect = addLaneAnchorEl?.getBoundingClientRect();
 		setAnchorRect(rect ?? addLaneAnchorRect ?? null);
 	}, [showAddLaneForm, addLaneAnchorEl, addLaneAnchorRect]);
-
-	useEffect(() => {
-		preventUnhandled.start();
-		return () => preventUnhandled.stop();
-	}, []);
 
 	if (!board) {
 		return (
@@ -68,10 +92,20 @@ export function KanbanRoot({
 
 	const portalTarget =
 		addLaneAnchorEl?.ownerDocument.body ??
-		(typeof window === 'undefined' ? null : window.activeDocument.body);
+		(typeof window === 'undefined'
+			? null
+			: (window.activeDocument?.body ?? window.document?.body ?? null));
+	const ownerWindow =
+		addLaneAnchorEl?.ownerDocument?.defaultView ??
+		portalTarget?.ownerDocument?.defaultView ??
+		(typeof window === 'undefined' ? null : window);
+	const addLanePopoverStyle = resolveAddLanePopoverStyle(anchorRect, ownerWindow?.innerWidth ?? 0);
+	const laneSummaries: LaneMenuSummary[] = board.lanes.map((lane) => ({
+		id: lane.id,
+		title: lane.title,
+	}));
 	const totalCards = board.lanes.reduce((count, lane) => count + lane.cards.length, 0);
-	const handleCardDragStart = () => setIsCardDragging(true);
-	const handleCardDragEnd = () => setIsCardDragging(false);
+
 	const renderLaneColumns = (layout: 'board' | 'list'): h.JSX.Element => (
 		<div
 			ref={wrapperRef}
@@ -86,18 +120,19 @@ export function KanbanRoot({
 					key={lane.id}
 					markdownContext={markdownContext}
 					lane={lane}
+					laneSummaries={laneSummaries}
 					wrapperRef={wrapperRef}
 					layout={layout}
 					onCreateNoteFromCard={onCreateNoteFromCard}
 					onCopyCardLink={onCopyCardLink}
 					onCreateEventFromCard={onCreateEventFromCard}
 					onRemoveLane={onRemoveLane}
-					onReorderLanes={onReorderLanes}
+					onReorderLanes={handleReorderLanesWithDomSync}
 					onUpdateLaneTitle={onUpdateLaneTitle}
 					onAddCard={onAddCard}
 					onRemoveCard={onRemoveCard}
 					onUpdateCardTitle={onUpdateCardTitle}
-					onMoveCard={onMoveCard}
+					onMoveCard={handleMoveCardWithDomSync}
 					onMoveCardFromOtherBoard={onMoveCardFromOtherBoard}
 					cardHasEventById={cardHasEventById}
 					isCardDragging={isCardDragging}
@@ -110,25 +145,19 @@ export function KanbanRoot({
 
 	return (
 		<div
-			className="flex h-full flex-col px-4 py-3"
+			className={`flex flex-col px-2 py-2 sm:px-4 sm:py-3 ${viewMode === 'board' ? 'h-full' : 'min-h-full'}`}
 			onDragEndCapture={handleCardDragEnd}
 			onDropCapture={handleCardDragEnd}
 		>
 			{showAddLaneForm &&
 				portalTarget &&
 				createPortal(
-					<div
-						className="fixed z-[1000]"
-						style={
-							anchorRect
-								? {
-										top: `${anchorRect.bottom + 8}px`,
-										right: '24px',
-									}
-								: { top: '16px', right: '24px' }
-						}
-					>
-						<AddLaneForm onSubmit={onAddLane} onCancel={onCloseAddLaneForm} />
+					<div className="fixed z-[1000]" style={addLanePopoverStyle}>
+						<AddLaneForm
+							onSubmit={onAddLane}
+							onCancel={onCloseAddLaneForm}
+							anchorEl={addLaneAnchorEl}
+						/>
 					</div>,
 					portalTarget,
 				)}
@@ -157,7 +186,14 @@ export function KanbanRoot({
 											{lane.title}
 										</td>
 										<td className="px-3 py-2 align-top text-xs text-[color:var(--text-normal)]">
-											{card.title}
+											<div className="flex items-center gap-1">
+												{cardHasEventById.get(card.id) === true && (
+													<span className="shrink-0 align-middle leading-none" aria-hidden="true">
+														🗓️
+													</span>
+												)}
+												<CardTitleRenderer title={card.title} markdownContext={markdownContext} />
+											</div>
 										</td>
 										<td className="px-3 py-2 align-top text-xs text-[color:var(--text-muted)]">
 											{index + 1}

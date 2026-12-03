@@ -1,8 +1,4 @@
-import {
-	buildTimedCreateModalFromRange,
-	resolveTimeSelectionPointerInfo,
-	useTimeGridSelection,
-} from '../../shared/hooks/use-time-grid-selection';
+import { useTimeGridSelection } from '../../shared/hooks/use-time-grid-selection';
 import { SLOT_MINUTES } from '../constants';
 import { deriveSelectionRange } from '../services/interaction/derivers';
 import {
@@ -12,56 +8,65 @@ import {
 	isSelectionActive,
 } from '../services/interaction/selection';
 import type { CreateEventState } from '../types';
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
-type UseCalendarSelectionsParams = {
+type UseDateSelectionParams = {
 	indexByDateKey: Map<string, number>;
-	dateKeys: string[];
-	slotHeight: number;
 	setCreateModal: (next: CreateEventState) => void;
 	isSelectionBlocked: boolean;
+	gridRef?: { current: HTMLDivElement | null };
 };
 
-export const useCalendarSelections = ({
+export const useDateSelection = ({
 	indexByDateKey,
-	dateKeys,
-	slotHeight,
 	setCreateModal,
 	isSelectionBlocked,
-}: UseCalendarSelectionsParams) => {
+	gridRef,
+}: UseDateSelectionParams) => {
 	const [selection, setSelection] = useState(() => EMPTY_SELECTION);
-	const { beginSelection, updateSelection, endSelection } = createSelectionHandlers(setSelection);
+	const selectionRef = useRef(selection);
+	selectionRef.current = selection;
+	const {
+		beginSelection: rawBeginSelection,
+		updateSelection,
+		endSelection,
+	} = useMemo(() => createSelectionHandlers(setSelection), []);
 	const isSelecting = useMemo(() => isSelectionActive(selection), [selection]);
+
+	const beginSelection = useCallback(
+		(dateKey: string, event?: PointerEvent) => {
+			if (isSelectionBlocked) return;
+			if (
+				event &&
+				(event.pointerType === 'touch' || event.isPrimary === false || event.button !== 0)
+			) {
+				return;
+			}
+			rawBeginSelection(dateKey);
+		},
+		[isSelectionBlocked, rawBeginSelection],
+	);
 
 	useEffect(() => {
 		if (!isSelecting) return;
+		const targetWindow = gridRef?.current?.ownerDocument?.defaultView ?? window;
 		const handlePointerUp = createSelectionPointerUpHandler(
-			() => selection,
+			() => selectionRef.current,
 			setCreateModal,
 			endSelection,
 		);
-		window.addEventListener('pointerup', handlePointerUp);
-		return () => window.removeEventListener('pointerup', handlePointerUp);
-	}, [endSelection, isSelecting, selection, setCreateModal]);
-
-	const {
-		timeSelection,
-		timeSelectionRange,
-		handleTimeGridPointerDown,
-		handleTimeGridPointerMove,
-	} = useTimeGridSelection({
-		stepMinutes: SLOT_MINUTES,
-		isSelectionBlocked,
-		setCreateModal,
-		resolvePointerInfo: (event) =>
-			resolveTimeSelectionPointerInfo({
-				event,
-				dateKeys,
-				slotHeight,
-			}),
-		buildCreateModalFromRange: (range) =>
-			buildTimedCreateModalFromRange(range, { taskEvent: false }),
-	});
+		const handleCancel = () => {
+			endSelection();
+		};
+		targetWindow.addEventListener('pointerup', handlePointerUp);
+		targetWindow.addEventListener('pointercancel', handleCancel);
+		targetWindow.addEventListener('blur', handleCancel);
+		return () => {
+			targetWindow.removeEventListener('pointerup', handlePointerUp);
+			targetWindow.removeEventListener('pointercancel', handleCancel);
+			targetWindow.removeEventListener('blur', handleCancel);
+		};
+	}, [endSelection, gridRef, isSelecting, setCreateModal]);
 
 	const selectionRange = useMemo(
 		() => deriveSelectionRange(selection, indexByDateKey),
@@ -71,12 +76,56 @@ export const useCalendarSelections = ({
 	return {
 		selection,
 		selectionRange,
-		timeSelection,
-		timeSelectionRange,
 		beginSelection,
 		updateSelection,
 		endSelection,
+	};
+};
+
+type UseCalendarSelectionsParams = UseDateSelectionParams & {
+	dateKeys: string[];
+	slotHeight: number;
+};
+
+export const useCalendarSelections = ({
+	indexByDateKey,
+	dateKeys,
+	slotHeight,
+	setCreateModal,
+	isSelectionBlocked,
+	gridRef,
+}: UseCalendarSelectionsParams) => {
+	const dateSelection = useDateSelection({
+		indexByDateKey,
+		setCreateModal,
+		isSelectionBlocked,
+		gridRef,
+	});
+
+	const {
+		timeSelection,
+		timeSelectionRange,
+		endSelection: endTimeSelection,
 		handleTimeGridPointerDown,
-		handleTimeGridPointerMove,
+	} = useTimeGridSelection({
+		dateKeys,
+		slotHeight,
+		stepMinutes: SLOT_MINUTES,
+		defaultTaskEvent: false,
+		isSelectionBlocked,
+		setCreateModal,
+	});
+
+	const endSelection = useCallback(() => {
+		dateSelection.endSelection();
+		endTimeSelection();
+	}, [dateSelection.endSelection, endTimeSelection]);
+
+	return {
+		...dateSelection,
+		endSelection,
+		timeSelection,
+		timeSelectionRange,
+		handleTimeGridPointerDown,
 	};
 };

@@ -1,29 +1,37 @@
 import {
 	buildBoundedRangeSegments,
-	buildSingleColumnSegments,
-} from '../../time-grid/overlay-segments.ts';
+	resolveGridOverlayState,
+} from '../../time-grid/overlay-model.ts';
 import { assert, test } from 'vitest';
 
-void test('buildSingleColumnSegments returns empty when range start is different date', () => {
-	const segments = buildSingleColumnSegments('2026-03-02', {
-		startDateKey: '2026-03-01',
-		endDateKey: '2026-03-01',
-		startMinutes: 120,
-		endMinutes: 180,
+void test('resolveGridOverlayState returns empty single-column selection segments when range date differs', () => {
+	const { selectionSegments } = resolveGridOverlayState({
+		dateKeys: ['2026-03-02'],
+		selectionRange: {
+			startDateKey: '2026-03-01',
+			endDateKey: '2026-03-01',
+			startMinutes: 120,
+			endMinutes: 180,
+		},
+		timedDragRange: null,
 	});
 
-	assert.deepEqual(segments, []);
+	assert.deepEqual(selectionSegments, []);
 });
 
-void test('buildSingleColumnSegments clamps cross-day range end to full day', () => {
-	const segments = buildSingleColumnSegments('2026-03-01', {
-		startDateKey: '2026-03-01',
-		endDateKey: '2026-03-02',
-		startMinutes: 120,
-		endMinutes: 180,
+void test('resolveGridOverlayState clamps cross-day selection range end to full day in single column', () => {
+	const { selectionSegments } = resolveGridOverlayState({
+		dateKeys: ['2026-03-01'],
+		selectionRange: {
+			startDateKey: '2026-03-01',
+			endDateKey: '2026-03-02',
+			startMinutes: 120,
+			endMinutes: 180,
+		},
+		timedDragRange: null,
 	});
 
-	assert.deepEqual(segments, [
+	assert.deepEqual(selectionSegments, [
 		{
 			columnIndex: 0,
 			startMinutes: 120,

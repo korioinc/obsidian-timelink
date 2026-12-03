@@ -1,9 +1,8 @@
-import type { App, TFile } from 'obsidian';
+import type { App } from 'obsidian';
 
 export interface KanbanListItem {
 	path: string;
 	basename: string;
-	folderPath: string;
 	folderDepth: number;
 	mtime: number;
 	kanbanColor?: string;
@@ -11,7 +10,5 @@ export interface KanbanListItem {
 
 export type KanbanListPluginContext = {
 	app: App;
-	kanbanManager: {
-		openBoard: (file: TFile) => Promise<void>;
-	};
+	openKanbanBoard: (boardPath: string) => Promise<void>;
 };

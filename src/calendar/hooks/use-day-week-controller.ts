@@ -1,17 +1,21 @@
-import { DEFAULT_EVENT_COLOR, MINUTES_IN_DAY, isToday } from '../../shared/event/model-utils';
-import { useSyncedCurrentDate } from '../../shared/hooks/use-date-sync';
-import { useMinuteTicker } from '../../shared/hooks/use-minute-ticker';
-import { SLOT_MINUTES } from '../constants';
-import { buildEventRowsWithLocations } from '../services/interaction/grid';
-import type { CalendarViewProps } from '../types';
 import {
-	deriveSelectionEndIndexForMode,
-	deriveTimedDatesForMode,
-	type DayWeekMode,
-} from '../types';
+	DEFAULT_EVENT_COLOR,
+	MINUTES_IN_DAY,
+	isSameDay,
+	isTimedEvent,
+} from '../../shared/event/model-utils';
+import { useMinuteTicker } from '../../shared/hooks/use-minute-ticker';
+import { useTimedGridDrag } from '../../shared/hooks/use-timed-grid-drag';
+import { useTimedGridResize } from '../../shared/hooks/use-timed-grid-resize';
+import { deriveNowIndicatorState } from '../../shared/time-grid/timed-events-grid';
+import { SLOT_MINUTES } from '../constants';
+import { buildEventSegmentsWithLocations } from '../services/interaction/derivers';
+import { createDragImage } from '../services/interaction/drag';
+import type { CalendarViewProps, DayWeekMode } from '../types';
 import {
 	buildTimedPlacementsForDays,
-	deriveNowIndicator,
+	deriveSelectionEndIndexForMode,
+	deriveTimedDatesForMode,
 	deriveTimedPlacementDays,
 } from '../utils/day-week-grid';
 import { getSelectionSpanForWeek } from '../utils/week-event-layout';
@@ -22,7 +26,7 @@ import {
 	useCalendarModalState,
 } from './use-calendar-interaction-handlers';
 import { useCalendarSelections } from './use-calendar-selections';
-import { useTimedEventInteractions } from './use-timed-event-interactions';
+import { useSyncedCurrentDate } from './use-date-sync';
 import { useMemo, useRef } from 'preact/hooks';
 
 export const SLOT_HEIGHT = 28;
@@ -40,14 +44,14 @@ export const useDayWeekCalendarController = ({
 	onMoveEvent,
 	onCreateEvent,
 	initialDate,
-	onDateChange,
+	now,
 }: UseDayWeekCalendarControllerParams) => {
-	const { currentDate } = useSyncedCurrentDate(initialDate, onDateChange);
-	const timeGridHeight = `${SLOT_COUNT * SLOT_HEIGHT}px`;
-	const modalState = useCalendarModalState();
-	const now = useMinuteTicker();
+	const { currentDate } = useSyncedCurrentDate(initialDate);
+	const tickerNow = useMinuteTicker(!now);
+	const effectiveNow = now ?? tickerNow;
 	const isResizingRef = useRef(false);
 	const popoverDragRef = useRef(false);
+	const timeGridRef = useRef<HTMLDivElement | null>(null);
 
 	const { grid, gridByIndex, indexByDateKey, dateKeys, gridRef, getDateKeyFromPointer } =
 		useCalendarGridData({
@@ -55,9 +59,20 @@ export const useDayWeekCalendarController = ({
 			view: mode,
 			weekStartsOn: 0,
 		});
-	const firstCell = grid[0]!;
+	const firstCell = grid[0] ?? { date: currentDate };
 
-	const eventRows = useMemo(() => buildEventRowsWithLocations(events, grid), [events, grid]);
+	const allSegments = useMemo(() => buildEventSegmentsWithLocations(events, grid), [events, grid]);
+	const allDaySegments = useMemo(
+		() => allSegments.filter((segment) => segment.event.allDay || !isTimedEvent(segment.event)),
+		[allSegments],
+	);
+	const timedSegments = useMemo(
+		() => allSegments.filter((segment) => !segment.event.allDay && isTimedEvent(segment.event)),
+		[allSegments],
+	);
+
+	const modalState = useCalendarModalState();
+	const timeGridHeight = `${SLOT_COUNT * SLOT_HEIGHT}px`;
 
 	const {
 		dragging,
@@ -78,46 +93,53 @@ export const useDayWeekCalendarController = ({
 		onSaveEvent,
 		isResizingRef,
 		popoverDragRef,
+		gridRef,
+	});
+
+	const { timedResizing, timedResizeRange, handleTimedResizeStart } = useTimedGridResize({
+		timeGridRef,
+		dateKeys,
+		slotHeight: SLOT_HEIGHT,
+		slotMinutes: SLOT_MINUTES,
+		isResizingRef,
+		onSaveEvent,
 	});
 
 	const {
-		timeGridRef,
-		timedResizing,
 		timedDragging,
-		timedResizeRange,
 		timedDragRange,
-		timedResizeColorValue,
 		timedDragColorValue,
-		handleTimedResizeStart,
 		handleTimedDragStart,
 		handleTimedDragEnd,
 		handleTimedEventDragOver,
 		handleTimedEventDrop,
-	} = useTimedEventInteractions({
+	} = useTimedGridDrag({
+		timeGridRef,
 		dateKeys,
 		slotHeight: SLOT_HEIGHT,
 		slotMinutes: SLOT_MINUTES,
-		onSaveEvent,
-		onMoveEvent,
-		isResizingRef,
 		defaultEventColor: DEFAULT_EVENT_COLOR,
+		isResizingRef,
+		onMoveEvent,
+		onDragPreview: createDragImage,
 	});
 
 	const {
 		selection,
 		selectionRange,
+		timeSelection,
 		timeSelectionRange,
 		beginSelection,
 		updateSelection,
 		endSelection,
 		handleTimeGridPointerDown,
-		handleTimeGridPointerMove,
 	} = useCalendarSelections({
 		indexByDateKey,
 		dateKeys,
 		slotHeight: SLOT_HEIGHT,
 		setCreateModal: modalState.setCreateModal,
-		isSelectionBlocked: Boolean(dragging || allDayResizing || timedResizing),
+		isSelectionBlocked: Boolean(dragging || allDayResizing || timedResizing || timedDragging),
+		gridRef,
 	});
 
 	const { handleDateClick, handleEventClick, handleToggleCompleted } =
@@ -127,7 +149,7 @@ export const useDayWeekCalendarController = ({
 			setModal: modalState.setModal,
 			createModal: modalState.createModal,
 			setCreateModal: modalState.setCreateModal,
-			selectionIsSelecting: selection.isSelecting,
+			selectionIsSelecting: selection.isSelecting || timeSelection.isSelecting,
 			endSelection,
 			isResizingRef,
 			onSaveEvent,
@@ -141,8 +163,6 @@ export const useDayWeekCalendarController = ({
 		[mode, grid, firstCell.date],
 	);
 
-	const timedSegments = useMemo(() => eventRows.flat(), [eventRows]);
-
 	const timedEvents = useMemo(
 		() =>
 			buildTimedPlacementsForDays({
@@ -150,22 +170,20 @@ export const useDayWeekCalendarController = ({
 				segments: timedSegments,
 				timedResizing,
 				timedResizeRange,
-				timedDragging,
-				timedDragRange,
 			}),
-		[timedDates, timedSegments, timedResizing, timedResizeRange, timedDragging, timedDragRange],
+		[timedDates, timedSegments, timedResizing, timedResizeRange],
 	);
 
 	const { todayIndex, showNowIndicator, nowTop } = useMemo(
 		() =>
-			deriveNowIndicator({
+			deriveNowIndicatorState({
 				dates: timedDates,
-				isToday,
-				now,
+				isToday: (date) => isSameDay(date, effectiveNow),
+				now: effectiveNow,
 				slotMinutes: SLOT_MINUTES,
 				slotHeight: SLOT_HEIGHT,
 			}),
-		[timedDates, now],
+		[timedDates, effectiveNow],
 	);
 
 	const selectionSpan = useMemo(
@@ -174,12 +192,13 @@ export const useDayWeekCalendarController = ({
 	);
 
 	return {
+		now: effectiveNow,
 		grid,
 		gridByIndex,
 		indexByDateKey,
 		gridRef,
 		firstCell,
-		eventRows,
+		eventSegments: allDaySegments,
 		dragging,
 		allDayResizing,
 		dragRange,
@@ -209,7 +228,6 @@ export const useDayWeekCalendarController = ({
 		timedDragging,
 		timedResizeRange,
 		timedDragRange,
-		timedResizeColorValue,
 		timedDragColorValue,
 		handleTimedResizeStart,
 		handleTimedDragStart,
@@ -217,6 +235,5 @@ export const useDayWeekCalendarController = ({
 		handleTimedEventDragOver,
 		handleTimedEventDrop,
 		handleTimeGridPointerDown,
-		handleTimeGridPointerMove,
 	};
 };

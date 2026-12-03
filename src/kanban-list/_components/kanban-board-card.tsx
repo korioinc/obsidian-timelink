@@ -8,16 +8,10 @@ type KanbanBoardCardProps = {
 
 export const KanbanBoardCard = ({ dateFormatter, item, onOpenBoard }: KanbanBoardCardProps) => {
 	return (
-		<div
-			role="button"
-			tabIndex={0}
-			className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-lg border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] p-3 text-left transition hover:border-[var(--interactive-accent)] hover:bg-[var(--background-secondary-alt)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
-			onDblClick={() => {
-				onOpenBoard(item);
-			}}
-			onKeyDown={(event) => {
-				if (event.key !== 'Enter') return;
-				event.preventDefault();
+		<button
+			type="button"
+			className="flex h-auto! w-full cursor-pointer flex-col items-start gap-1 rounded-lg border border-[var(--background-modifier-border)] bg-[var(--background-secondary)] p-3 text-left transition hover:border-[var(--interactive-accent)] hover:bg-[var(--background-secondary-alt)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--text-accent)]"
+			onClick={() => {
 				onOpenBoard(item);
 			}}
 		>
@@ -41,6 +35,6 @@ export const KanbanBoardCard = ({ dateFormatter, item, onOpenBoard }: KanbanBoar
 			<div className="w-full text-[11px] text-[color:var(--text-faint)]">
 				{dateFormatter.format(item.mtime)}
 			</div>
-		</div>
+		</button>
 	);
 };

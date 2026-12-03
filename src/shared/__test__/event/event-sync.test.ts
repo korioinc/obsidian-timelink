@@ -1,9 +1,4 @@
-import {
-	applyOptimisticMove,
-	rollbackOptimisticMove,
-	updateEventEntry,
-	updateEventLocation,
-} from '../../event/event-sync.ts';
+import { updateEventEntry, updateEventLocation } from '../../event/event-sync.ts';
 import type { EditableEventResponse } from '../../event/types.ts';
 import { assert, test } from 'vitest';
 
@@ -40,13 +35,22 @@ void test('updateEventEntry matches equivalent locations by value', () => {
 	assert.strictEqual(updated[0]?.[1].file.path, 'calendar/b.md');
 });
 
-void test('rollbackOptimisticMove restores original event with equivalent location values', () => {
-	const previous = createEntry('Before', 'calendar/original.md');
-	const moved = applyOptimisticMove([previous], previous, { ...previous[0], title: 'Moved' });
-	const restored = rollbackOptimisticMove(moved, previous, {
-		file: { path: 'calendar/original.md' },
-		lineNumber: undefined,
+void test('updateEventEntry restores original entry and location without affecting other entries', () => {
+	const untouched = createEntry('Original', 'calendar/old.md');
+	const movedEntry = createEntry('MovedTitle', 'calendar/new.md');
+	const nextLocation = { file: { path: 'calendar/final.md' }, lineNumber: undefined };
+
+	const updated = updateEventEntry([untouched, movedEntry], movedEntry[1], nextLocation, {
+		...movedEntry[0],
+		title: 'FinalTitle',
 	});
-	assert.strictEqual(restored[0]?.[0].title, 'Before');
-	assert.strictEqual(restored[0]?.[1].file.path, 'calendar/original.md');
+	assert.strictEqual(updated[0]?.[0].title, 'Original');
+	assert.strictEqual(updated[1]?.[0].title, 'FinalTitle');
+	assert.strictEqual(updated[1]?.[1].file.path, 'calendar/final.md');
+
+	const reverted = updateEventEntry(updated, nextLocation, movedEntry[1], movedEntry[0]);
+	assert.strictEqual(reverted[0]?.[0].title, 'Original');
+	assert.strictEqual(reverted[0]?.[1].file.path, 'calendar/old.md');
+	assert.strictEqual(reverted[1]?.[0].title, 'MovedTitle');
+	assert.strictEqual(reverted[1]?.[1].file.path, 'calendar/new.md');
 });

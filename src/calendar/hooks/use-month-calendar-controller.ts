@@ -1,25 +1,17 @@
-import { useSyncedCurrentDate } from '../../shared/hooks/use-date-sync';
-import {
-	buildEventRowsWithLocations,
-	deriveGridByIndex,
-	deriveIndexByDateKey,
-} from '../services/interaction/grid';
-import { getDateKeyFromPointerFactory } from '../services/interaction/pointer';
+import { useMinuteTicker } from '../../shared/hooks/use-minute-ticker';
+import { buildEventSegmentsWithLocations } from '../services/interaction/derivers';
 import type { MonthCalendarProps } from '../types';
-import { buildMonthGrid } from '../utils/date-grid';
-import { EVENT_ROW_SPACING } from '../utils/month-calendar-utils';
 import { buildMoreMenuEvents } from '../utils/more-menu-events';
-import { getGridRowCapacity } from '../utils/row-capacity';
 import { useAllDayEventInteractions } from './use-all-day-event-interactions';
+import { useCalendarGridData } from './use-calendar-grid-data';
 import {
 	useCalendarInteractionHandlers,
 	useCalendarModalState,
 	useCalendarMoreMenuState,
 } from './use-calendar-interaction-handlers';
-import { useCalendarSelections } from './use-calendar-selections';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-
-const MONTH_POINTER_SLOT_HEIGHT = 36;
+import { useDateSelection } from './use-calendar-selections';
+import { useSyncedCurrentDate } from './use-date-sync';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 
 export const useMonthCalendarController = ({
 	app,
@@ -30,43 +22,36 @@ export const useMonthCalendarController = ({
 	onMoveEvent,
 	onCreateEvent,
 	initialDate,
-	onDateChange,
+	now,
 }: MonthCalendarProps) => {
-	const { currentDate } = useSyncedCurrentDate(initialDate, onDateChange);
+	const { currentDate } = useSyncedCurrentDate(initialDate);
+	const tickerNow = useMinuteTicker(!now);
+	const effectiveNow = now ?? tickerNow;
 	const modalState = useCalendarModalState();
 	const moreMenuState = useCalendarMoreMenuState();
-	const [gridHeight, setGridHeight] = useState<number | null>(null);
-	const dayGridRef = useRef<HTMLDivElement | null>(null);
 	const popoverDragRef = useRef(false);
 	const isResizingRef = useRef(false);
 
-	const grid = useMemo(
-		() => buildMonthGrid(currentDate.getFullYear(), currentDate.getMonth() + 1, 0),
-		[currentDate],
-	);
-	const gridByIndex = useMemo(() => deriveGridByIndex(grid), [grid]);
-	const indexByDateKey = useMemo(() => deriveIndexByDateKey(gridByIndex), [gridByIndex]);
+	const {
+		grid,
+		gridByIndex,
+		indexByDateKey,
+		gridRef: dayGridRef,
+		getDateKeyFromPointer,
+	} = useCalendarGridData({
+		currentDate,
+		view: 'month',
+		weekStartsOn: 0,
+	});
 
 	useEffect(() => {
-		const element = dayGridRef.current;
-		if (!element) return;
-		const updateHeight = () => {
-			const next = element.clientHeight;
-			setGridHeight(next > 0 ? next : null);
-		};
-		updateHeight();
-		const observer = new ResizeObserver(updateHeight);
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, []);
+		moreMenuState.setMoreMenu(null);
+	}, [currentDate, moreMenuState.setMoreMenu]);
 
-	const gridRowCapacity = useMemo(
-		() => getGridRowCapacity(gridHeight, 6, MONTH_POINTER_SLOT_HEIGHT, EVENT_ROW_SPACING),
-		[gridHeight],
+	const eventSegments = useMemo(
+		() => buildEventSegmentsWithLocations(events, grid),
+		[events, grid],
 	);
-	const eventRows = useMemo(() => buildEventRowsWithLocations(events, grid), [events, grid]);
-	const getDateKeyFromPointer = getDateKeyFromPointerFactory(dayGridRef, gridByIndex);
-	const dateKeys = useMemo(() => gridByIndex.map((cell) => cell.key), [gridByIndex]);
 
 	const {
 		dragging,
@@ -88,15 +73,15 @@ export const useMonthCalendarController = ({
 		onSaveEvent,
 		isResizingRef,
 		popoverDragRef,
+		gridRef: dayGridRef,
 	});
 
 	const { selection, selectionRange, beginSelection, updateSelection, endSelection } =
-		useCalendarSelections({
+		useDateSelection({
 			indexByDateKey,
-			dateKeys,
-			slotHeight: MONTH_POINTER_SLOT_HEIGHT,
 			setCreateModal: modalState.setCreateModal,
-			isSelectionBlocked: Boolean(dragging || allDayResizing),
+			isSelectionBlocked: Boolean(dragging || allDayResizing || moreMenuState.moreMenu),
+			gridRef: dayGridRef,
 		});
 
 	const { handleDateClick, handleEventClick, handleToggleCompleted } =
@@ -122,17 +107,17 @@ export const useMonthCalendarController = ({
 		});
 
 	const moreMenuEvents = useMemo(
-		() => buildMoreMenuEvents({ eventRows, indexByDateKey, moreMenu: moreMenuState.moreMenu }),
-		[eventRows, indexByDateKey, moreMenuState.moreMenu],
+		() => buildMoreMenuEvents({ eventSegments, indexByDateKey, moreMenu: moreMenuState.moreMenu }),
+		[eventSegments, indexByDateKey, moreMenuState.moreMenu],
 	);
 
 	return {
+		now: effectiveNow,
 		dayGridRef,
 		gridByIndex,
-		gridRowCapacity,
 		selection,
 		selectionRange,
-		eventRows,
+		eventSegments,
 		indexByDateKey,
 		dragRange,
 		resizeRange,

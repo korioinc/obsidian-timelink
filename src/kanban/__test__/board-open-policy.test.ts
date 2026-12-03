@@ -1,8 +1,9 @@
 import {
+	canOfferOpenActiveKanbanBoard,
 	inspectKanbanBoardFile,
 	readCachedKanbanMarker,
 	resolveKanbanOpenDecision,
-} from '../services/board-open-policy.ts';
+} from '../services/board-policy.ts';
 import { assert, test } from 'vitest';
 
 void test('open action is allowed only for the exact cached board marker', () => {
@@ -13,6 +14,7 @@ void test('open action is allowed only for the exact cached board marker', () =>
 		),
 		'allow',
 	);
+	assert.strictEqual(readCachedKanbanMarker({ frontmatter: { 'kanban-plugin': ' board ' } }), true);
 	assert.strictEqual(
 		resolveKanbanOpenDecision(
 			'md',
@@ -35,4 +37,10 @@ void test('uncached file inspection accepts only Markdown with the exact board m
 		await inspectKanbanBoardFile('md', null, () => Promise.resolve('# Ordinary note\n')),
 		false,
 	);
+});
+
+void test('an uncached candidate remains available for inspection by the open-board command', () => {
+	assert.strictEqual(canOfferOpenActiveKanbanBoard('allow'), true);
+	assert.strictEqual(canOfferOpenActiveKanbanBoard('inspect'), true);
+	assert.strictEqual(canOfferOpenActiveKanbanBoard('deny'), false);
 });

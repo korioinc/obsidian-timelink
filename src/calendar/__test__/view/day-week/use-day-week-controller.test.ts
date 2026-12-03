@@ -1,4 +1,7 @@
-import { deriveSelectionEndIndexForMode, deriveTimedDatesForMode } from '../../../types.ts';
+import {
+	deriveSelectionEndIndexForMode,
+	deriveTimedDatesForMode,
+} from '../../../utils/day-week-grid.ts';
 import { assert, test } from 'vitest';
 
 void test('deriveSelectionEndIndexForMode returns day/week end boundaries', () => {

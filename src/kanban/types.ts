@@ -13,12 +13,14 @@ export interface KanbanCard {
 	id: string;
 	title: string;
 	blockId?: string;
+	checked?: boolean;
 }
 
 export interface KanbanLane {
 	id: string;
 	title: string;
 	cards: KanbanCard[];
+	afterLines?: string[];
 }
 
 export interface KanbanBoard {

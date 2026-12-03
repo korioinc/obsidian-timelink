@@ -13,12 +13,13 @@ import {
 	writeCardDragPayload,
 } from '../utils/card-dnd';
 import type { TargetedDragEvent } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useCallback, useEffect, useRef } from 'preact/hooks';
 
 type LaneCard = KanbanBoard['lanes'][number]['cards'][number];
 
 type UseLaneCardDndParams = {
 	laneId: string;
+	laneTitle: string;
 	sourcePath: string;
 	listRef: { current: HTMLUListElement | null };
 	wrapperRef: { current: HTMLDivElement | null };
@@ -35,6 +36,7 @@ type UseLaneCardDndParams = {
 
 export function useLaneCardDnd({
 	laneId,
+	laneTitle,
 	sourcePath,
 	listRef,
 	wrapperRef,
@@ -49,6 +51,63 @@ export function useLaneCardDnd({
 		order: string[];
 		lookupRoot: ParentNode;
 	} | null>(null);
+	const draggedElementRef = useRef<HTMLLIElement | null>(null);
+	const draggedCardIdRef = useRef<string | null>(null);
+	const onCardDragEndRef = useRef(onCardDragEnd);
+	onCardDragEndRef.current = onCardDragEnd;
+
+	const finalizeCardDrag = useCallback(
+		(targetCardId?: string | null) => {
+			draggedElementRef.current?.classList.remove('opacity-40');
+			draggedElementRef.current = null;
+			const resolvedCardId = targetCardId ?? draggedCardIdRef.current;
+			draggedCardIdRef.current = null;
+			onCardDragEndRef.current();
+
+			const activeDrag = getActiveCardDrag();
+			if (
+				activeDrag &&
+				activeDrag.sourceBoardPath === sourcePath &&
+				activeDrag.fromLaneId === laneId &&
+				(!resolvedCardId || activeDrag.cardId === resolvedCardId)
+			) {
+				if (!activeDrag.handled && cardOrderRef.current) {
+					restoreOrder(
+						cardOrderRef.current.listEl,
+						cardOrderRef.current.order,
+						'data-card-id',
+						cardOrderRef.current.lookupRoot,
+					);
+				}
+				clearActiveCardDrag();
+			}
+			cardOrderRef.current = null;
+		},
+		[laneId, sourcePath],
+	);
+	const finalizeCardDragRef = useRef(finalizeCardDrag);
+	finalizeCardDragRef.current = finalizeCardDrag;
+
+	useEffect(() => {
+		const targetWindow = listRef.current?.ownerDocument?.defaultView ?? window;
+		const handleGlobalEnd = () => {
+			if (!draggedCardIdRef.current) return;
+			finalizeCardDragRef.current(draggedCardIdRef.current);
+		};
+		targetWindow.addEventListener('dragend', handleGlobalEnd);
+		return () => {
+			targetWindow.removeEventListener('dragend', handleGlobalEnd);
+		};
+	}, [listRef]);
+
+	useEffect(
+		() => () => {
+			if (draggedCardIdRef.current) {
+				finalizeCardDragRef.current(draggedCardIdRef.current);
+			}
+		},
+		[],
+	);
 
 	const handleCardDragOver = (event: TargetedDragEvent<HTMLUListElement>) => {
 		if (isInteractionLocked) return;
@@ -57,12 +116,10 @@ export function useLaneCardDnd({
 		event.preventDefault();
 		event.stopPropagation();
 		if (event.dataTransfer) {
-			event.dataTransfer.dropEffect = 'copy';
+			event.dataTransfer.dropEffect = payload.sourceBoardPath === sourcePath ? 'move' : 'copy';
 		}
 		const listEl = listRef.current;
-		if (!listEl) return;
-		const isSameBoard = payload.sourceBoardPath === sourcePath;
-		if (!isSameBoard) {
+		if (!listEl || payload.sourceBoardPath !== sourcePath) {
 			return;
 		}
 		const scope = wrapperRef.current ?? listEl;
@@ -86,14 +143,11 @@ export function useLaneCardDnd({
 		const listEl = listRef.current;
 		if (!listEl) return;
 		const isSameBoard = payload.sourceBoardPath === sourcePath;
-		const index = isSameBoard
-			? (() => {
-					const order = readCardOrderForList(listEl);
-					return order.indexOf(payload.cardId);
-				})()
-			: getDropIndexFromPointer(listEl, event.clientY);
-		if (index < 0) return;
+		const sameListIndex = isSameBoard ? readCardOrderForList(listEl).indexOf(payload.cardId) : -1;
+		const index =
+			sameListIndex >= 0 ? sameListIndex : getDropIndexFromPointer(listEl, event.clientY);
 		markActiveCardDragHandled(payload);
+		onCardDragEnd();
 		if (isSameBoard) {
 			if (payload.fromLaneId === laneId && payload.fromIndex === index) return;
 			void onMoveCard(payload.cardId, laneId, index);
@@ -113,6 +167,8 @@ export function useLaneCardDnd({
 			return;
 		}
 		onCardDragStart();
+		draggedElementRef.current = event.currentTarget;
+		draggedCardIdRef.current = card.id;
 		const listEl = listRef.current;
 		if (listEl) {
 			cardOrderRef.current = {
@@ -125,9 +181,11 @@ export function useLaneCardDnd({
 			sourceBoardPath: sourcePath,
 			cardId: card.id,
 			fromLaneId: laneId,
+			fromLaneTitle: laneTitle,
 			fromIndex: index,
 			title: card.title,
 			blockId: card.blockId,
+			...(card.checked ? { checked: true } : {}),
 		};
 		setActiveCardDrag(payload);
 		event.currentTarget.classList.add('opacity-40');
@@ -138,26 +196,8 @@ export function useLaneCardDnd({
 
 	const handleCardDragEnd = (event: TargetedDragEvent<HTMLLIElement>, cardId: string) => {
 		event.stopPropagation();
-		onCardDragEnd();
 		event.currentTarget.classList.remove('opacity-40');
-		const activeDrag = getActiveCardDrag();
-		if (
-			activeDrag &&
-			activeDrag.sourceBoardPath === sourcePath &&
-			activeDrag.cardId === cardId &&
-			activeDrag.fromLaneId === laneId
-		) {
-			if (!activeDrag.handled && cardOrderRef.current) {
-				restoreOrder(
-					cardOrderRef.current.listEl,
-					cardOrderRef.current.order,
-					'data-card-id',
-					cardOrderRef.current.lookupRoot,
-				);
-			}
-			clearActiveCardDrag();
-		}
-		cardOrderRef.current = null;
+		finalizeCardDrag(cardId);
 	};
 
 	return {

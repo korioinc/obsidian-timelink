@@ -3,7 +3,7 @@ import { assert, test } from 'vitest';
 
 void test('deriveAllDayLayoutMetrics keeps at least one row and computes total height', () => {
 	const result = deriveAllDayLayoutMetrics({
-		eventRows: [],
+		eventSegments: [],
 		weekStartIndex: 0,
 		weekEndIndex: 6,
 		requestedCapacity: 1,
@@ -16,7 +16,7 @@ void test('deriveAllDayLayoutMetrics keeps at least one row and computes total h
 
 void test('deriveAllDayLayoutMetrics respects minimum row count override', () => {
 	const result = deriveAllDayLayoutMetrics({
-		eventRows: [],
+		eventSegments: [],
 		weekStartIndex: 0,
 		weekEndIndex: 0,
 		requestedCapacity: 1,

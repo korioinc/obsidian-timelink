@@ -1,113 +1,65 @@
-import { useDebouncedReload } from '../../shared/hooks/use-debounced-reload';
-import { KANBAN_LIST_MAX_DEPTH } from '../constants';
+import { useVaultDataLoader } from '../../shared/hooks/use-vault-data-loader';
+import {
+	KANBAN_BOARD_MAX_DEPTH,
+	registerKanbanBoardRefresh,
+	shouldRefreshKanbanBoardIndex,
+} from '../../shared/kanban/board-index';
 import { collectKanbanBoards } from '../services/model-service';
-import { registerKanbanListRefresh } from '../services/refresh-service';
 import type { KanbanListItem } from '../types';
-import { type App } from 'obsidian';
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { App } from 'obsidian';
+import { useCallback, useEffect, useRef } from 'preact/hooks';
 
 type UseKanbanListDataResult = {
-	errorMessage: string | null;
-	isLoading: boolean;
-	isRefreshing: boolean;
 	items: KanbanListItem[];
-	reloadList: (manual?: boolean) => Promise<void>;
-	scheduleReload: () => void;
+	isLoading: boolean;
+	errorMessage: string | null;
+	reload: () => Promise<void>;
 };
 
 export const useKanbanListData = (app: App): UseKanbanListDataResult => {
-	const [isLoading, setIsLoading] = useState(true);
-	const [isRefreshing, setIsRefreshing] = useState(false);
-	const [errorMessage, setErrorMessage] = useState<string | null>(null);
-	const [items, setItems] = useState<KanbanListItem[]>([]);
-	const refreshFeedbackTimerRef = useRef<number | null>(null);
-	const requestVersionRef = useRef(0);
-	const manualRequestRef = useRef(false);
 	const boardPathsRef = useRef<Set<string>>(new Set());
 
-	const clearRefreshFeedbackTimer = useCallback(() => {
-		if (refreshFeedbackTimerRef.current !== null) {
-			window.clearTimeout(refreshFeedbackTimerRef.current);
-			refreshFeedbackTimerRef.current = null;
-		}
-	}, []);
+	const load = useCallback(() => collectKanbanBoards(app, KANBAN_BOARD_MAX_DEPTH), [app]);
 
-	const reloadOnce = useCallback(async () => {
-		const requestVersion = requestVersionRef.current;
-		const manual = manualRequestRef.current;
-		manualRequestRef.current = false;
-		const startedAt = Date.now();
-		setErrorMessage(null);
-		setIsLoading(true);
-		try {
-			const nextItems = await collectKanbanBoards(app, KANBAN_LIST_MAX_DEPTH);
-			if (requestVersion !== requestVersionRef.current) return;
-			boardPathsRef.current = new Set(nextItems.map((item) => item.path));
-			setItems(nextItems);
-		} catch (error) {
-			if (requestVersion !== requestVersionRef.current) return;
-			console.error('Failed to collect kanban boards', error);
-			setErrorMessage('Failed to load kanban boards.');
-		} finally {
-			if (requestVersion === requestVersionRef.current) {
-				setIsLoading(false);
-				if (manual) {
-					const elapsed = Date.now() - startedAt;
-					const remaining = 320 - elapsed;
-					if (remaining > 0) {
-						refreshFeedbackTimerRef.current = window.setTimeout(() => {
-							refreshFeedbackTimerRef.current = null;
-							setIsRefreshing(false);
-						}, remaining);
-					} else {
-						setIsRefreshing(false);
-					}
-				} else {
-					setIsRefreshing(false);
-				}
-			}
-		}
-	}, [app, clearRefreshFeedbackTimer]);
-
-	const invalidateRequest = useCallback(() => {
-		requestVersionRef.current += 1;
-	}, []);
-	const { run, schedule: scheduleReload } = useDebouncedReload(reloadOnce, 150, invalidateRequest);
-	const reloadList = useCallback(
-		(manual = false): Promise<void> => {
-			if (manual) {
-				manualRequestRef.current = true;
-				clearRefreshFeedbackTimer();
-				setIsRefreshing(true);
-			}
-			return run();
-		},
-		[clearRefreshFeedbackTimer, run],
-	);
+	const {
+		data: items,
+		isInitialLoading: isLoading,
+		loadError: errorMessage,
+		reload,
+	} = useVaultDataLoader<KanbanListItem[]>({
+		initialData: [],
+		debounceMs: 250,
+		load,
+		reloadDeps: [load],
+		errorMessage: 'Failed to load kanban boards.',
+		errorLogLabel: 'Failed to load kanban boards',
+		subscribeRefresh: useCallback(
+			(scheduleReload) =>
+				registerKanbanBoardRefresh({
+					app,
+					shouldRefresh: (refreshEvent) =>
+						shouldRefreshKanbanBoardIndex({
+							app,
+							file: refreshEvent.file,
+							event: refreshEvent.event,
+							oldPath: refreshEvent.oldPath,
+							maxDepth: KANBAN_BOARD_MAX_DEPTH,
+							trackedPaths: boardPathsRef.current,
+						}),
+					onReload: scheduleReload,
+				}),
+			[app],
+		),
+	});
 
 	useEffect(() => {
-		void reloadList();
-		return () => {
-			requestVersionRef.current += 1;
-			clearRefreshFeedbackTimer();
-		};
-	}, [clearRefreshFeedbackTimer, reloadList]);
-
-	useEffect(() => {
-		return registerKanbanListRefresh({
-			app,
-			maxDepth: KANBAN_LIST_MAX_DEPTH,
-			getBoardPaths: () => boardPathsRef.current,
-			onReload: scheduleReload,
-		});
-	}, [app, scheduleReload]);
+		boardPathsRef.current = new Set(items.map((item) => item.path));
+	}, [items]);
 
 	return {
-		errorMessage,
-		isLoading,
-		isRefreshing,
 		items,
-		reloadList,
-		scheduleReload,
+		isLoading,
+		errorMessage,
+		reload,
 	};
 };

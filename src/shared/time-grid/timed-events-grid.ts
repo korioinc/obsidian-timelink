@@ -1,11 +1,20 @@
 import {
-	assignColumns,
+	clampMinutes,
 	compareDateKey,
+	isSameDay,
 	MINUTES_IN_DAY,
 	resolveEffectiveTimedEventRange,
 	toMinutes,
 } from '../event/model-utils';
 import type { EventSegment, TimedEventPlacement, TimeSelectionRange } from '../event/types';
+import { normalizeDateRangeKeys } from './overlay-model';
+
+type TimedColumnEntry = {
+	segment: EventSegment;
+	dayOffset: number;
+	startMinutes: number;
+	endMinutes: number;
+};
 
 type BuildTimedEntriesParams = {
 	segments: EventSegment[];
@@ -13,11 +22,83 @@ type BuildTimedEntriesParams = {
 	dayOffset: number;
 	timedResizing: EventSegment | null;
 	timedResizeRange: TimeSelectionRange | null;
-	timedDragging: EventSegment | null;
-	timedDragRange: TimeSelectionRange | null;
 };
 
-const clampMinutes = (value: number) => Math.max(0, Math.min(MINUTES_IN_DAY, value));
+type DeriveNowIndicatorStateParams = {
+	dates: Date[];
+	isToday?: (date: Date) => boolean;
+	now: Date;
+	slotMinutes: number;
+	slotHeight: number;
+};
+
+const getDurationMinutes = (start: number, end: number) => Math.max(0, end - start);
+
+export const assignColumns = (entries: TimedColumnEntry[]): TimedEventPlacement[] => {
+	if (entries.length === 0) return [];
+	const sorted = [...entries].sort((a, b) => {
+		if (a.startMinutes !== b.startMinutes) return a.startMinutes - b.startMinutes;
+		const aDuration = getDurationMinutes(a.startMinutes, a.endMinutes);
+		const bDuration = getDurationMinutes(b.startMinutes, b.endMinutes);
+		if (aDuration !== bDuration) return bDuration - aDuration;
+		return a.segment.event.title.localeCompare(b.segment.event.title);
+	});
+
+	const result: TimedEventPlacement[] = [];
+	let clusterStartIndex = 0;
+	let clusterEndMinutes = -1;
+	let columnEndMinutes: number[] = [];
+
+	const finalizeCluster = (endExclusive: number, columnCount: number) => {
+		for (let i = clusterStartIndex; i < endExclusive; i += 1) {
+			const placement = result[i];
+			if (placement) {
+				placement.columnCount = columnCount;
+			}
+		}
+	};
+
+	for (const entry of sorted) {
+		if (result.length > clusterStartIndex && entry.startMinutes >= clusterEndMinutes) {
+			finalizeCluster(result.length, columnEndMinutes.length);
+			clusterStartIndex = result.length;
+			clusterEndMinutes = -1;
+			columnEndMinutes = [];
+		}
+
+		let assignedColumn = columnEndMinutes.findIndex((colEnd) => colEnd <= entry.startMinutes);
+		if (assignedColumn === -1) {
+			assignedColumn = columnEndMinutes.length;
+			columnEndMinutes.push(entry.endMinutes);
+		} else {
+			columnEndMinutes[assignedColumn] = entry.endMinutes;
+		}
+		clusterEndMinutes = Math.max(clusterEndMinutes, entry.endMinutes);
+
+		result.push({
+			segment: entry.segment,
+			dayOffset: entry.dayOffset,
+			startMinutes: entry.startMinutes,
+			endMinutes: entry.endMinutes,
+			column: assignedColumn,
+			columnCount: 1,
+		});
+	}
+
+	finalizeCluster(result.length, columnEndMinutes.length);
+	return result;
+};
+
+const removeEntriesBySegmentId = (
+	entries: Array<{ segment: EventSegment }>,
+	segmentId: string,
+): void => {
+	for (let index = entries.length - 1; index >= 0; index -= 1) {
+		if (entries[index]?.segment.id === segmentId) {
+			entries.splice(index, 1);
+		}
+	}
+};
 
 export const buildTimedDayEntries = ({
 	segments,
@@ -25,15 +106,8 @@ export const buildTimedDayEntries = ({
 	dayOffset,
 	timedResizing,
 	timedResizeRange,
-	timedDragging,
-	timedDragRange,
 }: BuildTimedEntriesParams): TimedEventPlacement[] => {
-	const entries: Array<{
-		segment: EventSegment;
-		dayOffset: number;
-		startMinutes: number;
-		endMinutes: number;
-	}> = [];
+	const entries: TimedColumnEntry[] = [];
 	const pushEntry = (segment: EventSegment, startMinutes: number, endMinutes: number) => {
 		const clampedStart = clampMinutes(startMinutes);
 		const clampedEnd = clampMinutes(endMinutes);
@@ -50,62 +124,49 @@ export const buildTimedDayEntries = ({
 	};
 
 	for (const segment of segments) {
-		const event = segment.event;
-		const range = resolveEffectiveTimedEventRange(event);
+		const range = resolveEffectiveTimedEventRange(segment.event);
 		if (!range) continue;
-		const startKey = range.startKey;
-		const endKey = range.endKey;
-		if (compareDateKey(dayKey, startKey) < 0 || compareDateKey(dayKey, endKey) > 0) {
+		if (compareDateKey(dayKey, range.startKey) < 0 || compareDateKey(dayKey, range.endKey) > 0) {
 			continue;
 		}
-		const isStartDay = dayKey === startKey;
-		const isEndDay = dayKey === endKey;
+		const isStartDay = dayKey === range.startKey;
+		const isEndDay = dayKey === range.endKey;
 		const startMinutes = isStartDay ? range.startMinutes : 0;
 		const endMinutes = isEndDay ? range.endMinutes : MINUTES_IN_DAY;
 		pushEntry(segment, startMinutes, endMinutes);
 	}
 
 	if (timedResizing && timedResizeRange) {
-		const rangeStartKey =
-			compareDateKey(timedResizeRange.startDateKey, timedResizeRange.endDateKey) <= 0
-				? timedResizeRange.startDateKey
-				: timedResizeRange.endDateKey;
-		const rangeEndKey =
-			compareDateKey(timedResizeRange.startDateKey, timedResizeRange.endDateKey) <= 0
-				? timedResizeRange.endDateKey
-				: timedResizeRange.startDateKey;
+		const { startKey: rangeStartKey, endKey: rangeEndKey } = normalizeDateRangeKeys(
+			timedResizeRange.startDateKey,
+			timedResizeRange.endDateKey,
+		);
+		removeEntriesBySegmentId(entries, timedResizing.id);
 		if (compareDateKey(dayKey, rangeStartKey) >= 0 && compareDateKey(dayKey, rangeEndKey) <= 0) {
-			const hasEntry = entries.some((entry) => entry.segment.id === timedResizing.id);
-			if (!hasEntry) {
-				const startMinutes =
-					dayKey === rangeStartKey ? (toMinutes(timedResizing.event.startTime) ?? 0) : 0;
-				const endMinutes = dayKey === rangeEndKey ? timedResizeRange.endMinutes : MINUTES_IN_DAY;
-				pushEntry(timedResizing, startMinutes, endMinutes);
-			}
-		}
-	}
-
-	if (timedDragging && timedDragRange) {
-		const rangeStartKey =
-			compareDateKey(timedDragRange.startDateKey, timedDragRange.endDateKey) <= 0
-				? timedDragRange.startDateKey
-				: timedDragRange.endDateKey;
-		const rangeEndKey =
-			compareDateKey(timedDragRange.startDateKey, timedDragRange.endDateKey) <= 0
-				? timedDragRange.endDateKey
-				: timedDragRange.startDateKey;
-		if (compareDateKey(dayKey, rangeStartKey) >= 0 && compareDateKey(dayKey, rangeEndKey) <= 0) {
-			for (let index = entries.length - 1; index >= 0; index -= 1) {
-				const entry = entries[index];
-				if (entry && entry.segment.id === timedDragging.id) {
-					entries.splice(index, 1);
-				}
-			}
-			const startMinutes = dayKey === rangeStartKey ? timedDragRange.startMinutes : 0;
-			const endMinutes = dayKey === rangeEndKey ? timedDragRange.endMinutes : MINUTES_IN_DAY;
-			pushEntry(timedDragging, startMinutes, endMinutes);
+			const startMinutes =
+				dayKey === rangeStartKey ? (toMinutes(timedResizing.event.startTime) ?? 0) : 0;
+			const endMinutes = dayKey === rangeEndKey ? timedResizeRange.endMinutes : MINUTES_IN_DAY;
+			pushEntry(timedResizing, startMinutes, endMinutes);
 		}
 	}
 
 	return assignColumns(entries);
+};
+
+export const deriveNowIndicatorState = ({
+	dates,
+	isToday,
+	now,
+	slotMinutes,
+	slotHeight,
+}: DeriveNowIndicatorStateParams) => {
+	const isCurrentDay = isToday ?? ((date: Date) => isSameDay(date, now));
+	const todayIndex = dates.findIndex((date) => isCurrentDay(date));
+	const showNowIndicator = todayIndex >= 0 && todayIndex < dates.length;
+	const nowMinutes = now.getHours() * 60 + now.getMinutes();
+	return {
+		todayIndex,
+		showNowIndicator,
+		nowTop: (nowMinutes / slotMinutes) * slotHeight,
+	};
 };

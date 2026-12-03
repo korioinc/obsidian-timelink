@@ -2,17 +2,20 @@ import { requestDeleteEventConfirmation } from '../event-form/delete-event-confi
 import {
 	createEventInteractionHandlers,
 	type BuildEventInteractionHandlersParams,
-} from '../event/interaction-handlers';
-import { createNotice } from '../services/notice-service';
+	type ModalInFlightRefs,
+} from '../event/modal-interaction';
+import type { CreateEventState, EventModalState } from '../event/types';
 import { useEventModals } from './use-event-modals';
-import type { App } from 'obsidian';
-import { useEffect, useMemo } from 'preact/hooks';
+import { Notice, type App } from 'obsidian';
+import { useCallback, useEffect, useMemo, useRef } from 'preact/hooks';
 
 export type UseEventInteractionHandlersParams = Omit<
 	BuildEventInteractionHandlersParams,
-	'confirmDeleteEvent' | 'notice'
+	'confirmDeleteEvent' | 'notice' | 'getModal' | 'getCreateModal' | 'inFlightRefs'
 > & {
 	app: App;
+	modal: EventModalState | null;
+	createModal: CreateEventState | null;
 };
 
 export const useEventInteractionHandlers = ({
@@ -28,9 +31,27 @@ export const useEventInteractionHandlers = ({
 	onCreateEvent,
 	onDeleteEvent,
 	onOpenNote,
-	dateClick,
 }: UseEventInteractionHandlersParams) => {
-	const notice = useMemo(() => createNotice(), []);
+	const notice = useCallback((message: string) => {
+		new Notice(message);
+	}, []);
+	const latestModalRef = useRef(modal);
+	const latestCreateModalRef = useRef(createModal);
+	latestModalRef.current = modal;
+	latestCreateModalRef.current = createModal;
+
+	const savingRef = useRef(false);
+	const creatingRef = useRef(false);
+	const deletingRef = useRef(false);
+	const inFlightRefs = useMemo<ModalInFlightRefs>(
+		() => ({
+			saving: savingRef,
+			creating: creatingRef,
+			deleting: deletingRef,
+		}),
+		[],
+	);
+
 	const deleteConfirmationController = useMemo(() => new AbortController(), []);
 	useEffect(
 		() => () => {
@@ -41,13 +62,14 @@ export const useEventInteractionHandlers = ({
 	const handlers = useMemo(
 		() =>
 			createEventInteractionHandlers({
-				modal,
+				getModal: () => latestModalRef.current,
 				setModal,
-				createModal,
+				getCreateModal: () => latestCreateModalRef.current,
 				setCreateModal,
 				selectionIsSelecting,
 				endSelection,
 				isResizingRef,
+				inFlightRefs,
 				onSaveEvent,
 				onCreateEvent,
 				onDeleteEvent,
@@ -55,17 +77,14 @@ export const useEventInteractionHandlers = ({
 					requestDeleteEventConfirmation(app, entry[1], deleteConfirmationController.signal),
 				onOpenNote,
 				notice,
-				dateClick,
 			}),
 		[
-			createModal,
-			dateClick,
+			app,
 			deleteConfirmationController,
 			endSelection,
+			inFlightRefs,
 			isResizingRef,
-			modal,
 			notice,
-			app,
 			onCreateEvent,
 			onDeleteEvent,
 			onOpenNote,

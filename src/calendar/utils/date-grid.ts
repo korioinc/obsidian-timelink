@@ -1,3 +1,5 @@
+import { addDays } from '../../shared/event/model-utils';
+
 export type DayCellData = {
 	date: Date;
 	inMonth: boolean;
@@ -5,12 +7,6 @@ export type DayCellData = {
 
 const startOfDay = (date: Date): Date => {
 	return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-};
-
-const addDays = (date: Date, days: number): Date => {
-	const copy = new Date(date);
-	copy.setDate(copy.getDate() + days);
-	return copy;
 };
 
 export const buildMonthGrid = (
