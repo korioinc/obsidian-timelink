@@ -1,7 +1,7 @@
 import {
 	isPathInDirectory,
 	registerVaultPathRefresh,
-} from '../../../shared/vault/register-vault-path-refresh.ts';
+} from '../../../shared/vault/register-vault-refresh.ts';
 import { assert, test } from 'vitest';
 
 type EventName = 'create' | 'modify' | 'delete' | 'rename';
@@ -90,5 +90,96 @@ void test('registerVaultPathRefresh follows a changing directory provider', () =
 	fakeVault.trigger('create', 'archive/c.md');
 
 	assert.deepEqual(calls, ['reload', 'reload']);
+	unregister();
+});
+
+const createFakeMetadataCache = (resolved?: boolean) => {
+	const listeners = new Map<'changed' | 'resolved', Set<(...args: unknown[]) => void>>();
+	const ensure = (event: 'changed' | 'resolved') => {
+		let set = listeners.get(event);
+		if (!set) {
+			set = new Set();
+			listeners.set(event, set);
+		}
+		return set;
+	};
+	return {
+		resolved,
+		on: (event: 'changed' | 'resolved', callback: (...args: unknown[]) => void) => {
+			ensure(event).add(callback);
+			return { event, callback };
+		},
+		off: (event: 'changed' | 'resolved', callback: (...args: unknown[]) => void) => {
+			ensure(event).delete(callback);
+		},
+		offref: (ref: { event: 'changed' | 'resolved'; callback: (...args: unknown[]) => void }) => {
+			ensure(ref.event).delete(ref.callback);
+		},
+		triggerResolved: () => {
+			for (const cb of ensure('resolved')) {
+				cb();
+			}
+		},
+		triggerChanged: (path: string) => {
+			for (const cb of ensure('changed')) {
+				cb({ path });
+			}
+		},
+	};
+};
+
+void test('registerVaultPathRefresh ignores unrelated resolved events once metadataCache is resolved', () => {
+	const fakeVault = createFakeVault();
+	const fakeCache = createFakeMetadataCache(true);
+	let reloads = 0;
+
+	const unregister = registerVaultPathRefresh(
+		{
+			vault: fakeVault as unknown as import('obsidian').Vault,
+			metadataCache: fakeCache as unknown as import('obsidian').MetadataCache,
+		},
+		'calendar',
+		() => {
+			reloads += 1;
+		},
+	);
+
+	fakeVault.trigger('modify', 'notes/unrelated.md');
+	fakeCache.triggerChanged('notes/unrelated.md');
+	fakeCache.triggerResolved();
+	assert.strictEqual(reloads, 0);
+
+	fakeVault.trigger('modify', 'calendar/event.md');
+	assert.strictEqual(reloads, 1);
+	fakeCache.triggerResolved();
+	assert.strictEqual(reloads, 2);
+
+	fakeCache.triggerResolved();
+	assert.strictEqual(reloads, 2);
+	unregister();
+});
+
+void test('registerVaultPathRefresh reloads once on initial resolve from unresolved cache', () => {
+	const fakeVault = createFakeVault();
+	const fakeCache = createFakeMetadataCache(false);
+	let reloads = 0;
+
+	const unregister = registerVaultPathRefresh(
+		{
+			vault: fakeVault as unknown as import('obsidian').Vault,
+			metadataCache: fakeCache as unknown as import('obsidian').MetadataCache,
+		},
+		'calendar',
+		() => {
+			reloads += 1;
+		},
+	);
+
+	fakeCache.triggerResolved();
+	assert.strictEqual(reloads, 1);
+
+	fakeVault.trigger('modify', 'notes/unrelated.md');
+	fakeCache.triggerResolved();
+	assert.strictEqual(reloads, 1);
 	unregister();
 });

@@ -1,4 +1,4 @@
-import { orderMoreMenuPlacements } from '../../../utils/more-menu-order.ts';
+import { orderMoreMenuPlacements } from '../../../utils/more-menu-events.ts';
 import { assert, test } from 'vitest';
 
 type Placement = {

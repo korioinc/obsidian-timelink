@@ -10,37 +10,19 @@ export const updateEventLocation = (
 	previous: EventLocation,
 	next: EventLocation,
 ): EditableEventResponse[] =>
-	events.map(([event, location]) =>
-		isSameEventLocation(location, previous)
-			? ([event, next] as EditableEventResponse)
-			: [event, location],
+	events.map<EditableEventResponse>(([event, location]) =>
+		isSameEventLocation(location, previous) ? [event, next] : [event, location],
 	);
 
+/** Replaces only the entry currently matching `currentLocation` so relocated neighbors are preserved. */
 export const updateEventEntry = (
 	events: EditableEventResponse[],
-	previous: EventLocation,
-	next: EventLocation,
+	currentLocation: EventLocation,
+	nextLocation: EventLocation,
 	updatedEvent: EditableEventResponse[0],
 ): EditableEventResponse[] =>
-	events.map(([event, location]) =>
-		isSameEventLocation(location, previous) || isSameEventLocation(location, next)
-			? ([updatedEvent, next] as EditableEventResponse)
+	events.map<EditableEventResponse>(([event, location]) =>
+		isSameEventLocation(location, currentLocation)
+			? [updatedEvent, nextLocation]
 			: [event, location],
 	);
-
-export const applyOptimisticMove = (
-	events: EditableEventResponse[],
-	previous: EditableEventResponse,
-	nextEvent: EditableEventResponse[0],
-): EditableEventResponse[] => updateEventEntry(events, previous[1], previous[1], nextEvent);
-
-export const rollbackOptimisticMove = (
-	events: EditableEventResponse[],
-	previous: EditableEventResponse,
-	updatedLocation: EventLocation,
-): EditableEventResponse[] => {
-	const withLocation = !isSameEventLocation(updatedLocation, previous[1])
-		? updateEventLocation(events, updatedLocation, previous[1])
-		: events;
-	return updateEventEntry(withLocation, previous[1], previous[1], previous[0]);
-};

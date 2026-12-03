@@ -1,17 +1,8 @@
-import { buildEventFilename, toEventFromFrontmatter } from '../../event/note-calendar-utils.ts';
-import type { CalendarEvent } from '../../event/types.ts';
+import { toEventFromFrontmatter } from '../../event/note-calendar-utils.ts';
 import { assert, test } from 'vitest';
 
-const createEvent = (overrides: Partial<CalendarEvent>): CalendarEvent => ({
-	title: 'Sample event',
-	allDay: true,
-	taskEvent: false,
-	date: '2026-03-02',
-	...overrides,
-});
-
 void test('toEventFromFrontmatter returns defaults without mutating source frontmatter', () => {
-	const frontmatter: Partial<CalendarEvent> = {
+	const frontmatter = {
 		date: '2026-03-02',
 	};
 
@@ -19,15 +10,21 @@ void test('toEventFromFrontmatter returns defaults without mutating source front
 
 	assert.strictEqual(event.title, 'Sample');
 	assert.strictEqual(event.allDay, false);
-	assert.strictEqual(frontmatter.title, undefined);
-	assert.strictEqual(frontmatter.allDay, undefined);
+	assert.strictEqual('title' in frontmatter, false);
+	assert.strictEqual('allDay' in frontmatter, false);
 });
 
-void test('buildEventFilename sanitizes unsupported filename characters', () => {
-	const filename = buildEventFilename(
-		createEvent({
-			title: 'Roadmap / Q2: core*api?<>"|',
-		}),
+void test('toEventFromFrontmatter normalizes valid hex colors and rejects invalid colors', () => {
+	assert.strictEqual(
+		toEventFromFrontmatter({ date: '2026-03-02', color: '#abc' }, 'Short').color,
+		'#AABBCC',
 	);
-	assert.strictEqual(filename, '2026-03-02 Roadmap Q2 core api.md');
+	assert.strictEqual(
+		toEventFromFrontmatter({ date: '2026-03-02', color: 'javascript:alert(1)' }, 'Unsafe').color,
+		undefined,
+	);
+	assert.strictEqual(
+		toEventFromFrontmatter({ date: '2026-03-02', color: 'red' }, 'Named').color,
+		undefined,
+	);
 });

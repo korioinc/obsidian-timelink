@@ -1,5 +1,5 @@
 import { compareDateKey } from '../../event/model-utils.ts';
-import { normalizeDateRangeKeys, resolveRangeBounds } from '../../time-grid/overlay-range.ts';
+import { normalizeDateRangeKeys, resolveRangeBounds } from '../../time-grid/overlay-model.ts';
 import { assert, test } from 'vitest';
 
 void test('compareDateKey compares lexicographical date keys', () => {
@@ -25,7 +25,12 @@ void test('resolveRangeBounds clamps partially out-of-range intervals', () => {
 		'2026-02-28',
 		'2026-03-02',
 	);
-	assert.deepEqual(bounds, { startIndex: 0, endIndex: 1 });
+	assert.deepEqual(bounds, {
+		startIndex: 0,
+		endIndex: 1,
+		startsBeforeGrid: true,
+		endsAfterGrid: false,
+	});
 });
 
 void test('resolveRangeBounds returns null when interval is fully outside', () => {

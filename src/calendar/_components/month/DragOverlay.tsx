@@ -1,7 +1,13 @@
+import {
+	DEFAULT_EVENT_COLOR,
+	compareDateKey,
+	normalizeEventColor,
+} from '../../../shared/event/model-utils';
 import type { SelectionSpan } from '../../utils/week-event-layout';
 
 type DragOverlayProps = {
 	weekIndex: number;
+	columnCount?: number;
 	dragRange: { start: string; end: string } | null;
 	resizeRange: { start: string; end: string } | null;
 	dragHoverIndex: number | null;
@@ -10,12 +16,11 @@ type DragOverlayProps = {
 	draggingColor?: string;
 	resizingColor?: string;
 	selectionSpan?: SelectionSpan | null;
-	DEFAULT_EVENT_COLOR: string;
-	normalizeEventColor: (color?: string | null) => string | null;
 };
 
 export const DragOverlay = ({
 	weekIndex,
+	columnCount = 7,
 	dragRange,
 	resizeRange,
 	dragHoverIndex,
@@ -24,13 +29,15 @@ export const DragOverlay = ({
 	draggingColor,
 	resizingColor,
 	selectionSpan,
-	DEFAULT_EVENT_COLOR,
-	normalizeEventColor,
 }: DragOverlayProps) => {
+	const gridTemplateStyle = {
+		gridTemplateColumns: `repeat(${Math.max(1, columnCount)}, minmax(0, 1fr))`,
+	};
+	const weekStartIndex = weekIndex * columnCount;
+	const weekEndIndex = weekStartIndex + columnCount - 1;
+
 	const renderRangeOverlay = () => {
 		if (!dragRange && !resizeRange) return null;
-		const weekStartIndex = weekIndex * 7;
-		const weekEndIndex = weekStartIndex + 6;
 		const range = resizeRange ?? dragRange;
 		if (!range) return null;
 		let startIndex = indexByDateKey.get(range.start);
@@ -38,20 +45,19 @@ export const DragOverlay = ({
 		const gridStartKey = gridByIndex[0]?.key;
 		const gridEndKey = gridByIndex[gridByIndex.length - 1]?.key;
 		if (startIndex === undefined) {
-			if (gridStartKey && range.start < gridStartKey) {
+			if (gridStartKey && compareDateKey(range.start, gridStartKey) < 0) {
 				startIndex = 0;
 			} else {
 				return null;
 			}
 		}
 		if (endIndex === undefined) {
-			if (gridEndKey && range.end > gridEndKey) {
+			if (gridEndKey && compareDateKey(range.end, gridEndKey) > 0) {
 				endIndex = gridByIndex.length - 1;
 			} else {
 				return null;
 			}
 		}
-		// No intersection with this week, so skip rendering entirely.
 		if (endIndex < weekStartIndex || startIndex > weekEndIndex) return null;
 		const clampedStart = Math.max(startIndex, weekStartIndex);
 		const clampedEnd = Math.min(endIndex, weekEndIndex);
@@ -60,7 +66,7 @@ export const DragOverlay = ({
 		const overlayColor =
 			normalizeEventColor(resizeRange ? resizingColor : draggingColor) ?? DEFAULT_EVENT_COLOR;
 		return (
-			<div className="pointer-events-none absolute inset-0 z-5 grid grid-cols-7">
+			<div className="pointer-events-none absolute inset-0 z-5 grid" style={gridTemplateStyle}>
 				<div
 					className="h-full w-full"
 					style={{
@@ -74,13 +80,11 @@ export const DragOverlay = ({
 
 	const renderHoverOverlay = () => {
 		if (dragHoverIndex === null) return null;
-		const weekStartIndex = weekIndex * 7;
-		const weekEndIndex = weekStartIndex + 6;
 		if (dragHoverIndex < weekStartIndex || dragHoverIndex > weekEndIndex) return null;
 		const columnStart = dragHoverIndex - weekStartIndex + 1;
 		const overlayColor = normalizeEventColor(draggingColor) ?? DEFAULT_EVENT_COLOR;
 		return (
-			<div className="pointer-events-none absolute inset-0 z-5 grid grid-cols-7">
+			<div className="pointer-events-none absolute inset-0 z-5 grid" style={gridTemplateStyle}>
 				<div
 					className="h-full w-full"
 					style={{
@@ -97,7 +101,7 @@ export const DragOverlay = ({
 			{renderRangeOverlay()}
 			{renderHoverOverlay()}
 			{selectionSpan ? (
-				<div className="pointer-events-none absolute inset-0 z-0 grid grid-cols-7">
+				<div className="pointer-events-none absolute inset-0 z-0 grid" style={gridTemplateStyle}>
 					<div
 						className="h-full w-full border"
 						style={{

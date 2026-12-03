@@ -1,5 +1,14 @@
 @import 'tailwindcss';
 
+.is-mobile .timelink-input-modal-container {
+	padding-top: var(--safe-area-inset-top);
+	padding-bottom: max(var(--keyboard-height, 0px), var(--safe-area-inset-bottom));
+}
+
+.is-mobile .timelink-input-modal-container > .modal {
+	max-height: 100%;
+}
+
 @layer components {
 	.timelink-drag-preview {
 		position: fixed;
@@ -74,4 +83,318 @@
 		line-height: 1;
 		cursor: pointer;
 	}
+}
+
+.is-phone .setting-item-control:has(> .kanban-color-preview) {
+	display: grid;
+	grid-template-columns: auto var(--touch-size-m) minmax(0, 1fr);
+}
+
+.is-phone .kanban-color-preview ~ .mod-cta {
+	grid-column: 1 / -1;
+}
+
+/* Unlayered rules override Obsidian's unlayered button and checkbox styles without global !important. */
+button.timelink-icon-btn.timelink-icon-btn,
+button.timelink-editor-action-btn.timelink-editor-action-btn,
+button.timelink-gantt-btn.timelink-gantt-btn,
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn,
+button.timelink-text-link-btn.timelink-text-link-btn,
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn,
+button.timelink-calendar-nav-btn.timelink-calendar-nav-btn,
+button.timelink-calendar-view-btn.timelink-calendar-view-btn {
+	min-height: 0;
+	box-shadow: none;
+}
+
+button.timelink-icon-btn.timelink-icon-btn,
+button.timelink-editor-action-btn.timelink-editor-action-btn,
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn,
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn {
+	min-width: 0;
+	padding: 0;
+}
+
+button.timelink-gantt-btn.timelink-gantt-btn,
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn,
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn,
+button.timelink-calendar-nav-btn.timelink-calendar-nav-btn,
+button.timelink-calendar-view-btn.timelink-calendar-view-btn {
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.375rem;
+	background-color: var(--background-secondary);
+}
+
+button.timelink-icon-btn.timelink-icon-btn:hover,
+button.timelink-editor-action-btn.timelink-editor-action-btn:hover,
+button.timelink-editor-action-btn.timelink-editor-action-btn--primary:hover,
+button.timelink-gantt-btn.timelink-gantt-btn:hover,
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn:hover,
+button.timelink-text-link-btn.timelink-text-link-btn:hover,
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn:hover,
+button.timelink-calendar-nav-btn.timelink-calendar-nav-btn:hover,
+button.timelink-calendar-view-btn.timelink-calendar-view-btn:hover {
+	box-shadow: none;
+}
+
+button.timelink-icon-btn.timelink-icon-btn:hover,
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn:hover,
+button.timelink-calendar-nav-btn.timelink-calendar-nav-btn:hover,
+button.timelink-calendar-view-btn.timelink-calendar-view-btn:hover {
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+button.timelink-icon-btn.timelink-icon-btn {
+	height: 1.75rem;
+	width: 1.75rem;
+	border: 0;
+	border-radius: 0.375rem;
+	background-color: transparent;
+	color: var(--text-muted);
+	font-size: 14px;
+	line-height: 1;
+}
+
+button.timelink-icon-btn.timelink-icon-btn--normal {
+	color: var(--text-normal);
+}
+
+button.timelink-editor-action-btn.timelink-editor-action-btn {
+	height: 2rem;
+	width: 2rem;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: 0.25rem;
+	background-color: transparent;
+	color: var(--text-muted);
+}
+
+button.timelink-editor-action-btn.timelink-editor-action-btn--primary {
+	background-color: var(--background-secondary);
+	color: var(--text-normal);
+}
+
+button.timelink-editor-action-btn.timelink-editor-action-btn:hover,
+button.timelink-editor-action-btn.timelink-editor-action-btn--primary:hover {
+	border-color: var(--background-modifier-border-hover);
+	background-color: var(--background-modifier-hover);
+	color: var(--text-normal);
+}
+
+button.timelink-gantt-btn.timelink-gantt-btn {
+	height: 2.25rem;
+	padding: 0.375rem 0.75rem;
+	color: var(--text-normal);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn {
+	height: 2.25rem;
+	width: 2.25rem;
+	color: var(--text-normal);
+}
+
+button.timelink-gantt-btn.timelink-gantt-btn:hover,
+button.timelink-gantt-icon-btn.timelink-gantt-icon-btn:hover {
+	background-color: var(--background-secondary-alt);
+}
+
+button.timelink-text-link-btn.timelink-text-link-btn {
+	display: block;
+	height: auto;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background-color: transparent;
+	color: var(--text-normal);
+	font-size: 0.75rem;
+	font-weight: 600;
+	text-align: left;
+}
+
+button.timelink-text-link-btn.timelink-text-link-btn:hover {
+	background-color: transparent;
+	color: var(--text-accent);
+	text-decoration: underline;
+}
+
+button.timelink-calendar-nav-icon-btn.timelink-calendar-nav-icon-btn {
+	height: 2rem;
+	width: 2rem;
+	color: var(--text-normal);
+	font-size: 0.875rem;
+	line-height: 1;
+}
+
+button.timelink-calendar-nav-btn.timelink-calendar-nav-btn {
+	height: 2rem;
+	padding: 0 0.75rem;
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+button.timelink-calendar-view-btn.timelink-calendar-view-btn {
+	height: 2rem;
+	padding: 0 0.5rem;
+	color: var(--text-muted);
+	font-size: 11px;
+	font-weight: 500;
+}
+
+button.timelink-calendar-view-btn.timelink-calendar-view-btn[aria-pressed='true'],
+button.timelink-calendar-view-btn.timelink-calendar-view-btn[aria-pressed='true']:hover {
+	border-color: var(--interactive-accent);
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: 700;
+	box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+}
+
+@media (width >= 40rem) and (pointer: fine) {
+	button.timelink-icon-btn.timelink-icon-btn--compact-desktop {
+		height: 1.25rem;
+		width: 1.25rem;
+	}
+
+	button.timelink-editor-action-btn.timelink-editor-action-btn {
+		height: 1.5rem;
+		width: 1.5rem;
+	}
+}
+
+@media (width >= 40rem) {
+	button.timelink-gantt-btn.timelink-gantt-btn {
+		height: 2.5rem;
+	}
+
+	button.timelink-gantt-icon-btn.timelink-gantt-icon-btn {
+		height: 2.5rem;
+		width: 2.5rem;
+	}
+
+	button.timelink-text-link-btn.timelink-text-link-btn {
+		font-size: 0.875rem;
+	}
+
+	button.timelink-calendar-view-btn.timelink-calendar-view-btn {
+		padding: 0 0.75rem;
+		font-size: 0.75rem;
+	}
+}
+
+input[type='checkbox'].timelink-task-checkbox {
+	--checkbox-size: 10px;
+	width: var(--checkbox-size);
+	height: var(--checkbox-size);
+	margin: 0;
+	margin-inline-end: 0;
+	padding: 0;
+	border: 2px solid #ffffff;
+	background-color: transparent;
+}
+
+input[type='checkbox'].timelink-task-checkbox:checked {
+	background-color: var(--text-success);
+	border-color: #ffffff;
+}
+
+input[type='checkbox'].timelink-task-checkbox.timelink-task-checkbox--list {
+	--checkbox-size: 12px;
+	border: 1.5px solid var(--checkbox-border-color);
+}
+
+input[type='checkbox'].timelink-task-checkbox.timelink-task-checkbox--list:checked {
+	border-color: var(--text-success);
+}
+
+input[type='checkbox'].timelink-task-checkbox:checked::after {
+	top: 0;
+	inset-inline-start: 0;
+	width: 100%;
+	height: 100%;
+}
+
+@media (pointer: coarse) {
+	input[type='checkbox'].timelink-task-checkbox {
+		--checkbox-size: 14px;
+	}
+
+	input[type='checkbox'].timelink-task-checkbox.timelink-task-checkbox--unscheduled,
+	input[type='checkbox'].timelink-task-checkbox.timelink-task-checkbox--list {
+		--checkbox-size: 16px;
+	}
+}
+
+.is-mobile
+	:where(
+		.workspace-leaf-content[data-type^='timelink-'] > .view-content,
+		.timelink-input-modal-container .modal-content,
+		.timelink-button-group
+	)
+	button:not(:where(.rounded-full)),
+.is-mobile .timelink-button-group [role='button'] {
+	border-radius: 6px;
+}
+
+/* Keep self-scrolling plugin views height-bounded on desktop and Obsidian mobile floating-nav layouts. */
+.workspace-leaf-content[data-type='timelink-calendar'] > .view-content,
+.workspace-leaf-content[data-type='timelink-timeline'] > .view-content,
+.workspace-leaf-content[data-type='timelink-gantt'] > .view-content,
+.workspace-leaf-content[data-type='timelink-kanban-list'] > .view-content {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.workspace-leaf-content[data-type='timelink-calendar'] > .view-content > *,
+.workspace-leaf-content[data-type='timelink-timeline'] > .view-content > *,
+.workspace-leaf-content[data-type='timelink-gantt'] > .view-content > *,
+.workspace-leaf-content[data-type='timelink-kanban-list'] > .view-content > * {
+	flex: 1 1 0%;
+	min-height: 0;
+}
+
+.is-phone .mod-root .workspace-leaf-content[data-type='timelink-calendar'] > .view-content,
+.is-phone .mod-root .workspace-leaf-content[data-type='timelink-timeline'] > .view-content,
+.is-phone .mod-root .workspace-leaf-content[data-type='timelink-gantt'] > .view-content,
+.is-phone .mod-root .workspace-leaf-content[data-type='timelink-kanban-list'] > .view-content {
+	display: flex;
+	flex-direction: column;
+	height: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+	overflow: hidden;
+	padding: var(--size-4-2) var(--size-4-2)
+		max(var(--view-bottom-spacing, 0px), var(--safe-area-inset-bottom, 0px), var(--size-4-4));
+}
+
+.is-phone .workspace-drawer .workspace-leaf-content[data-type='timelink-calendar'] > .view-content,
+.is-phone .workspace-drawer .workspace-leaf-content[data-type='timelink-timeline'] > .view-content,
+.is-phone .workspace-drawer .workspace-leaf-content[data-type='timelink-gantt'] > .view-content,
+.is-phone
+	.workspace-drawer
+	.workspace-leaf-content[data-type='timelink-kanban-list']
+	> .view-content {
+	display: flex;
+	flex-direction: column;
+	height: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+	overflow: hidden;
+	padding: var(--size-4-1) var(--size-4-2) var(--size-4-6);
+}
+
+/* Preserve Kanban .view-content vertical scrolling while reserving bottom navbar space on phones. */
+.is-phone .mod-root .workspace-leaf-content[data-type='timelink-kanban'] > .view-content {
+	height: auto;
+	flex: 1 1 0%;
+	min-height: 0;
+	padding-bottom: max(
+		var(--view-bottom-spacing, 0px),
+		var(--safe-area-inset-bottom, 0px),
+		var(--size-4-4)
+	);
 }

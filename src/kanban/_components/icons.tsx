@@ -22,21 +22,6 @@ export function DragIcon({ size = 22, className }: IconProps): h.JSX.Element {
 	);
 }
 
-export function RemoveIcon({ size = 18, className }: IconProps): h.JSX.Element {
-	return (
-		<svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>
-			<path
-				d={CROSS_ICON_PATH}
-				fill="none"
-				stroke="currentColor"
-				strokeWidth="2"
-				strokeLinecap="round"
-				strokeLinejoin="round"
-			/>
-		</svg>
-	);
-}
-
 export function CheckIcon({ size = 22, className }: IconProps): h.JSX.Element {
 	return (
 		<svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className={className}>

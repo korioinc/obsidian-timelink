@@ -3,7 +3,7 @@ import { useDatedEventViewController } from '../shared/hooks/use-dated-event-vie
 import {
 	DatedEventItemView,
 	type DatedEventItemViewPluginContext,
-} from '../shared/view/dated-event-item-view';
+} from '../shared/view/mounted-item-view';
 import { TimelineHeader } from './_components/TimelineHeader';
 import { TIMELINE_VIEW_ICON, TIMELINE_VIEW_TYPE } from './constants';
 import { buildTimelineHeaderTitle } from './services/model-service';
@@ -17,8 +17,10 @@ type TimelineViewPluginContext = DatedEventItemViewPluginContext<TimelineUIProps
 const TimelineRoot = ({ app, calendar, onOpenNote }: TimelineUIProps) => {
 	const {
 		currentDate,
+		now,
 		events,
 		loadError,
+		reload,
 		handleOpenNote,
 		handlePrev,
 		handleNext,
@@ -33,17 +35,23 @@ const TimelineRoot = ({ app, calendar, onOpenNote }: TimelineUIProps) => {
 		creator: 'timeline',
 		viewMode: 'day',
 		onOpenNote,
+		errorMessage: 'Failed to load the timeline.',
 	});
 
 	return (
-		<div className="flex h-full w-full flex-col overflow-hidden">
+		<div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
 			{loadError ? (
-				<EventLoadErrorPanel message={loadError} />
+				<EventLoadErrorPanel
+					message={loadError}
+					onRetry={() => {
+						void reload();
+					}}
+				/>
 			) : (
 				<>
-					<div className="sticky top-0 z-40 bg-[var(--background-primary)]">
+					<div className="sticky top-0 z-40 shrink-0 bg-[var(--background-primary)]">
 						<TimelineHeader
-							title={buildTimelineHeaderTitle(currentDate)}
+							title={buildTimelineHeaderTitle(currentDate, now)}
 							onPrev={handlePrev}
 							onNext={handleNext}
 							onToday={handleToday}
@@ -58,24 +66,12 @@ const TimelineRoot = ({ app, calendar, onOpenNote }: TimelineUIProps) => {
 						onMoveEvent={handleMoveEvent}
 						onCreateEvent={handleCreateEvent}
 						currentDate={currentDate}
+						now={now}
 					/>
 				</>
 			)}
 		</div>
 	);
-};
-
-const mountTimelineUI = (
-	containerEl: HTMLElement,
-	app: App,
-	calendar: TimelineUIProps['calendar'],
-	onOpenNote: (path: string) => Promise<void> | void,
-): void => {
-	render(<TimelineRoot app={app} calendar={calendar} onOpenNote={onOpenNote} />, containerEl);
-};
-
-const unmountTimelineUI = (containerEl: HTMLElement): void => {
-	render(null, containerEl);
 };
 
 export class TimeLinkTimelineView extends DatedEventItemView<TimelineUIProps['calendar']> {
@@ -105,10 +101,10 @@ export class TimeLinkTimelineView extends DatedEventItemView<TimelineUIProps['ca
 		calendar: TimelineUIProps['calendar'],
 		onOpenNote: (path: string) => Promise<void> | void,
 	): void {
-		mountTimelineUI(containerEl, app, calendar, onOpenNote);
+		render(<TimelineRoot app={app} calendar={calendar} onOpenNote={onOpenNote} />, containerEl);
 	}
 
 	protected unmountDatedView(containerEl: HTMLElement): void {
-		unmountTimelineUI(containerEl);
+		render(null, containerEl);
 	}
 }

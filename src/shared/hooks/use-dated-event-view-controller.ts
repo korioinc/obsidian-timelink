@@ -4,9 +4,9 @@ import {
 	useEventEntriesController,
 	type EventEntriesCalendar,
 } from './use-event-entries-controller';
-import { useSafeOpenNote } from './use-safe-open-note';
+import { useMinuteTicker } from './use-minute-ticker';
 import type { App } from 'obsidian';
-import { useState } from 'preact/hooks';
+import { useCallback, useState } from 'preact/hooks';
 
 type UseDatedEventViewControllerParams = {
 	app: App;
@@ -14,6 +14,7 @@ type UseDatedEventViewControllerParams = {
 	creator: CalendarEvent['creator'];
 	viewMode: CalendarLikeViewMode;
 	onOpenNote: (path: string) => Promise<void> | void;
+	errorMessage?: string;
 };
 
 export const useDatedEventViewController = ({
@@ -22,11 +23,14 @@ export const useDatedEventViewController = ({
 	creator,
 	viewMode,
 	onOpenNote,
+	errorMessage,
 }: UseDatedEventViewControllerParams) => {
 	const [currentDate, setCurrentDate] = useState(() => new Date());
+	const now = useMinuteTicker();
 	const {
 		events,
 		loadError,
+		reload,
 		notice,
 		handleSaveEvent,
 		handleDeleteEvent,
@@ -36,26 +40,37 @@ export const useDatedEventViewController = ({
 		app,
 		calendar,
 		creator,
+		errorMessage,
 	});
-	const handleOpenNote = useSafeOpenNote(onOpenNote, notice);
 
-	const handlePrev = () => {
+	const handleOpenNote = useCallback(
+		(path: string) => {
+			Promise.resolve(onOpenNote(path)).catch((error: unknown) => {
+				console.error('Failed to open the note', error);
+				notice('Failed to open the note.');
+			});
+		},
+		[notice, onOpenNote],
+	);
+
+	const handlePrev = useCallback(() => {
 		setCurrentDate((previous) => shiftDateByViewMode(previous, viewMode, 'prev'));
-	};
+	}, [viewMode]);
 
-	const handleNext = () => {
+	const handleNext = useCallback(() => {
 		setCurrentDate((previous) => shiftDateByViewMode(previous, viewMode, 'next'));
-	};
+	}, [viewMode]);
 
-	const handleToday = () => {
+	const handleToday = useCallback(() => {
 		setCurrentDate(new Date());
-	};
+	}, []);
 
 	return {
 		currentDate,
-		setCurrentDate,
+		now,
 		events,
 		loadError,
+		reload,
 		handleOpenNote,
 		handlePrev,
 		handleNext,

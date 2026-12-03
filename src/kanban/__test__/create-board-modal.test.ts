@@ -1,4 +1,4 @@
-import { createBoardAndAttemptOpen } from '../view/create-board-flow.ts';
+import { createBoardAndAttemptOpen } from '../view/create-board-modal.ts';
 import { assert, expect, test } from 'vitest';
 
 void test('a board remains successfully created when opening it fails', async () => {

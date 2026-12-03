@@ -1,5 +1,5 @@
 import { BOARD_VISIBILITY_SETTINGS } from '../constants.ts';
-import { getBoardSettingsOverrides, normalizeBoardSettings } from '../services/settings-service.ts';
+import { getBoardSettingsOverrides, normalizeBoardSettings } from '../services/board-settings.ts';
 import type { KanbanBoardSettings } from '../types.ts';
 import { assert, test } from 'vitest';
 

@@ -1,4 +1,4 @@
-import { shouldRefreshKanbanList } from '../services/refresh-service.ts';
+import { shouldRefreshKanbanBoardIndex } from '../../shared/kanban/board-index.ts';
 import type { App, TAbstractFile } from 'obsidian';
 import { assert, test } from 'vitest';
 
@@ -26,15 +26,22 @@ const createApp = (markersByPath: Record<string, unknown>): App =>
 		},
 	}) as unknown as App;
 
-void test('shouldRefreshKanbanList ignores unrelated files and keeps board discovery complete', () => {
+void test('shouldRefreshKanbanBoardIndex ignores unrelated files and keeps board discovery complete', () => {
 	const app = createApp({
 		'boards/new.md': 'board',
 		'boards/legacy.md': 'legacy',
 		'deep/1/2/3/4/5/board.md': 'board',
 	});
-	const boardPaths = new Set(['boards/existing.md']);
+	const trackedPaths = new Set(['boards/existing.md']);
 	const decide = (file: TAbstractFile, oldPath?: string) =>
-		shouldRefreshKanbanList({ app, file, oldPath, maxDepth: 5, boardPaths });
+		shouldRefreshKanbanBoardIndex({
+			app,
+			file,
+			event: oldPath ? 'rename' : 'create',
+			oldPath,
+			maxDepth: 5,
+			trackedPaths,
+		});
 
 	assert.strictEqual(decide(createFile('notes/unrelated.md')), false);
 	assert.strictEqual(decide(createFile('assets/image.png')), false);

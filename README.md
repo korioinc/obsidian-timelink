@@ -42,10 +42,10 @@ Official community plugin page: [TimeLink](https://community.obsidian.md/plugins
 ## Getting started
 
 1. **Open the main views**
-   - Calendar: **Open calendar** ribbon icon
+   - Calendar: **Open calendar** ribbon icon or **Open calendar** command
    - Timeline: **Open timeline** ribbon icon or **Open timeline** command
-   - Kanban list: **Open kanban list** ribbon icon when kanban is enabled
-   - Gantt: **Open gantt** ribbon icon when kanban is enabled
+   - Kanban list: **Open kanban list** ribbon icon or **Open kanban list** command when kanban is enabled
+   - Gantt: **Open gantt** ribbon icon or **Open gantt** command when kanban is enabled
 
 2. **Create or open kanban boards**
    - Ribbon: **Create kanban board**

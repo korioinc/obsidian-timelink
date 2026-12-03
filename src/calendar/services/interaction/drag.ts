@@ -2,15 +2,31 @@ import { canMoveEvent } from '../../../shared/event/event-sync';
 import {
 	DEFAULT_EVENT_COLOR,
 	addDays,
-	clampEventDate,
 	diffInDays,
 	formatDateKey,
 	normalizeEventColor,
 	parseDateKey,
 	resolveEffectiveTimedEventRange,
 } from '../../../shared/event/model-utils';
-import type { EditableEventResponse } from '../../../shared/event/types';
+import type { CalendarEvent, EditableEventResponse } from '../../../shared/event/types';
 import type { EventSegment } from '../../types';
+
+const clampEventDate = (event: CalendarEvent, offsetDays: number): CalendarEvent => {
+	if (!event.date) return event;
+	const start = parseDateKey(event.date);
+	const nextStart = addDays(start, offsetDays);
+	let nextEndDate: string | undefined;
+	if (event.endDate) {
+		const end = parseDateKey(event.endDate);
+		const nextEnd = addDays(end, offsetDays);
+		nextEndDate = formatDateKey(nextEnd);
+	}
+	return {
+		...event,
+		date: formatDateKey(nextStart),
+		endDate: nextEndDate,
+	};
+};
 
 const DRAG_PREVIEW_OFFSET_X = 12;
 const DRAG_PREVIEW_OFFSET_Y = 12;
@@ -18,11 +34,10 @@ const UNTITLED_DRAG_PREVIEW_LABEL = 'Untitled event';
 
 type DragAnchorOffsetDaysRef = { current: number };
 
-const shiftDateKey = (dateKey: string, days: number): string =>
-	formatDateKey(addDays(parseDateKey(dateKey), days));
-
 const resolveAnchoredDateKey = (pointerDateKey: string, anchorOffsetDays: number): string =>
-	anchorOffsetDays === 0 ? pointerDateKey : shiftDateKey(pointerDateKey, -anchorOffsetDays);
+	anchorOffsetDays === 0
+		? pointerDateKey
+		: formatDateKey(addDays(parseDateKey(pointerDateKey), -anchorOffsetDays));
 
 const getDragPreviewLabel = (segment: EventSegment): string => {
 	const startTime = segment.event.startTime?.trim() ?? '';
@@ -46,7 +61,8 @@ const createDragPreviewElement = (target: HTMLElement, segment: EventSegment): H
 };
 
 const resolveDraggableSegmentRange = (segment: EventSegment) => {
-	const baseDate = segment.event.date ?? segment.event.startDate ?? segment.start;
+	const baseDate =
+		segment.event.date ?? segment.event.startDate ?? segment.actualStart ?? segment.start;
 	const effectiveRange = resolveEffectiveTimedEventRange({
 		...segment.event,
 		date: baseDate,
@@ -60,7 +76,8 @@ const resolveDraggableSegmentRange = (segment: EventSegment) => {
 		};
 	}
 	const baseEndDate = segment.event.endDate ?? null;
-	const resolvedEnd = baseEndDate ?? (segment.span > 1 ? segment.end : baseDate);
+	const fallbackEnd = segment.actualEnd ?? segment.end;
+	const resolvedEnd = baseEndDate ?? (segment.span > 1 ? fallbackEnd : baseDate);
 	return {
 		start: baseDate,
 		end: resolvedEnd,
@@ -81,6 +98,34 @@ export const createDragImage = (event: DragEvent, segment: EventSegment) => {
 	ownerWindow.setTimeout(() => preview.remove(), 0);
 };
 
+const initializeSegmentDrag = (
+	segment: EventSegment,
+	anchorDateKey: string | null,
+	setDragging: (segment: EventSegment) => void,
+	setDragHoverDateKey: (dateKey: string) => void,
+	didDropRef: { current: boolean },
+	dragAnchorOffsetDaysRef: DragAnchorOffsetDaysRef,
+) => {
+	const range = resolveDraggableSegmentRange(segment);
+	setDragging({
+		...segment,
+		start: range.start,
+		end: range.end,
+		event: {
+			...segment.event,
+			date: range.start,
+			endDate: range.endDate,
+		},
+	});
+	const resolvedAnchor = anchorDateKey ?? range.start;
+	dragAnchorOffsetDaysRef.current = diffInDays(
+		parseDateKey(range.start),
+		parseDateKey(resolvedAnchor),
+	);
+	setDragHoverDateKey(range.start);
+	didDropRef.current = false;
+};
+
 export const handleDragStartFactory = (
 	setDragging: (segment: EventSegment) => void,
 	setDragHoverDateKey: (dateKey: string) => void,
@@ -89,49 +134,26 @@ export const handleDragStartFactory = (
 	dragAnchorOffsetDaysRef: DragAnchorOffsetDaysRef = { current: 0 },
 ) => {
 	return (event: DragEvent, segment: EventSegment) => {
-		const range = resolveDraggableSegmentRange(segment);
-		setDragging({
-			...segment,
-			start: range.start,
-			end: range.end,
-			event: {
-				...segment.event,
-				date: range.start,
-				endDate: range.endDate,
-			},
-		});
 		const pointerDateKey = getDateKeyFromPointer(event.clientX, event.clientY);
-		const anchorDateKey = pointerDateKey ?? range.start;
-		dragAnchorOffsetDaysRef.current = diffInDays(
-			parseDateKey(range.start),
-			parseDateKey(anchorDateKey),
+		initializeSegmentDrag(
+			segment,
+			pointerDateKey,
+			setDragging,
+			setDragHoverDateKey,
+			didDropRef,
+			dragAnchorOffsetDaysRef,
 		);
-		setDragHoverDateKey(resolveAnchoredDateKey(anchorDateKey, dragAnchorOffsetDaysRef.current));
-		didDropRef.current = false;
 		createDragImage(event, segment);
 	};
 };
 
 export const handleDragEndFactory = (
-	getDragging: () => EventSegment | null,
-	getDragHoverDateKey: () => string | null,
-	handleDrop: (dateKey: string) => void,
 	setDragging: (segment: EventSegment | null) => void,
 	setDragHoverDateKey: (dateKey: string | null) => void,
 	didDropRef: { current: boolean },
 	popoverDragRef: { current: boolean },
 ) => {
 	return () => {
-		const dragging = getDragging();
-		const dragHoverDateKey = getDragHoverDateKey();
-		if (
-			!didDropRef.current &&
-			dragging &&
-			dragHoverDateKey &&
-			dragHoverDateKey !== dragging.start
-		) {
-			handleDrop(dragHoverDateKey);
-		}
 		didDropRef.current = false;
 		setDragging(null);
 		setDragHoverDateKey(null);
@@ -148,26 +170,14 @@ export const beginDragFromPopoverFactory = (
 	dragAnchorOffsetDaysRef: DragAnchorOffsetDaysRef = { current: 0 },
 ) => {
 	return (event: DragEvent, segment: EventSegment, sourceDateKey?: string) => {
-		const { event: calendarEvent, location } = segment;
-		const range = resolveDraggableSegmentRange(segment);
-		setDragging({
-			...segment,
-			start: range.start,
-			end: range.end,
-			event: {
-				...calendarEvent,
-				date: range.start,
-				endDate: range.endDate,
-			},
-			location,
-		});
-		const anchorDateKey = sourceDateKey ?? range.start;
-		dragAnchorOffsetDaysRef.current = diffInDays(
-			parseDateKey(range.start),
-			parseDateKey(anchorDateKey),
+		initializeSegmentDrag(
+			segment,
+			sourceDateKey ?? null,
+			setDragging,
+			setDragHoverDateKey,
+			didDropRef,
+			dragAnchorOffsetDaysRef,
 		);
-		setDragHoverDateKey(resolveAnchoredDateKey(anchorDateKey, dragAnchorOffsetDaysRef.current));
-		didDropRef.current = false;
 		popoverDragRef.current = true;
 		createDragImageFn(event, segment);
 	};
@@ -180,13 +190,18 @@ export const handleDropFactory = (
 	onMoveEvent: (
 		next: EditableEventResponse,
 		previous: EditableEventResponse,
-	) => Promise<void> | void,
+	) => Promise<boolean | void> | boolean | void,
 	didDropRef: { current: boolean },
+	popoverDragRef?: { current: boolean },
 ) => {
 	return (dateKey: string) => {
+		if (didDropRef.current) return;
 		const dragging = getDragging();
 		if (!dragging) return;
 		didDropRef.current = true;
+		if (popoverDragRef) {
+			popoverDragRef.current = false;
+		}
 		if (!canMoveEvent(dragging.event)) {
 			setDragging(null);
 			setDragHoverDateKey(null);
@@ -195,28 +210,14 @@ export const handleDropFactory = (
 		const oldDate = parseDateKey(dragging.start);
 		const nextDate = parseDateKey(dateKey);
 		const offset = diffInDays(oldDate, nextDate);
+		setDragging(null);
+		setDragHoverDateKey(null);
+		if (offset === 0) return;
 		const original: EditableEventResponse = [dragging.event, dragging.location];
 		const next = clampEventDate(dragging.event, offset);
 		const updated: EditableEventResponse = [next, dragging.location];
 		void onMoveEvent(updated, original);
-		setDragging(null);
-		setDragHoverDateKey(null);
 	};
-};
-
-const handleDragHoverFromPointer = (
-	dragging: EventSegment | null,
-	clientX: number,
-	clientY: number,
-	getDateKeyFromPointer: (x: number, y: number) => string | null,
-	setDragHoverDateKey: (dateKey: string) => void,
-	dragAnchorOffsetDays: number,
-) => {
-	if (!dragging) return;
-	const dateKey = getDateKeyFromPointer(clientX, clientY);
-	if (dateKey) {
-		setDragHoverDateKey(resolveAnchoredDateKey(dateKey, dragAnchorOffsetDays));
-	}
 };
 
 export const createDragCaptureHandlers = (
@@ -226,43 +227,30 @@ export const createDragCaptureHandlers = (
 	handleDrop: (dateKey: string) => void,
 	dragAnchorOffsetDaysRef: DragAnchorOffsetDaysRef = { current: 0 },
 ) => {
-	const handleDragOverCapture = (event: DragEvent) => {
+	const handleHoverCapture = (event: DragEvent) => {
 		const dragging = getDragging();
 		if (!dragging) return;
 		event.preventDefault();
-		handleDragHoverFromPointer(
-			dragging,
-			event.clientX,
-			event.clientY,
-			getDateKeyFromPointer,
-			setDragHoverDateKey,
-			dragAnchorOffsetDaysRef.current,
-		);
-	};
-
-	const handleDragEnterCapture = (event: DragEvent) => {
-		const dragging = getDragging();
-		if (!dragging) return;
-		event.preventDefault();
-		handleDragHoverFromPointer(
-			dragging,
-			event.clientX,
-			event.clientY,
-			getDateKeyFromPointer,
-			setDragHoverDateKey,
-			dragAnchorOffsetDaysRef.current,
-		);
+		const dateKey = getDateKeyFromPointer(event.clientX, event.clientY);
+		if (dateKey) {
+			setDragHoverDateKey(resolveAnchoredDateKey(dateKey, dragAnchorOffsetDaysRef.current));
+		}
 	};
 
 	const handleDropCapture = (event: DragEvent) => {
 		const dragging = getDragging();
 		if (!dragging) return;
 		event.preventDefault();
+		event.stopPropagation();
 		const dateKey = getDateKeyFromPointer(event.clientX, event.clientY);
 		if (dateKey) {
 			handleDrop(resolveAnchoredDateKey(dateKey, dragAnchorOffsetDaysRef.current));
 		}
 	};
 
-	return { handleDragOverCapture, handleDragEnterCapture, handleDropCapture };
+	return {
+		handleDragOverCapture: handleHoverCapture,
+		handleDragEnterCapture: handleHoverCapture,
+		handleDropCapture,
+	};
 };

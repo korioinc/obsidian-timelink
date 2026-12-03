@@ -1,4 +1,7 @@
-import { shouldRefreshGanttData } from '../../services/refresh-service.ts';
+import {
+	registerGanttDataRefresh,
+	shouldRefreshGanttData,
+} from '../../services/refresh-service.ts';
 import type { App, TAbstractFile } from 'obsidian';
 import { assert, test } from 'vitest';
 
@@ -50,4 +53,65 @@ void test('shouldRefreshGanttData ignores unrelated shallow files and preserves 
 	assert.strictEqual(decide('rename', createFile('boards/renamed.md'), 'boards/known.md'), true);
 	assert.strictEqual(decide('create', createFile('notes/new-card.md')), true);
 	assert.strictEqual(decide('create', createFile('calendar/archive/1/2/3/4/5/new-event.md')), true);
+});
+
+void test('registerGanttDataRefresh does not reload on unrelated metadata resolved events', () => {
+	const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+	const ensure = (event: string) => {
+		let set = listeners.get(event);
+		if (!set) {
+			set = new Set();
+			listeners.set(event, set);
+		}
+		return set;
+	};
+	const emit = (event: string, ...args: unknown[]) => {
+		for (const cb of ensure(event)) {
+			cb(...args);
+		}
+	};
+
+	const app = {
+		vault: {
+			on: (event: string, cb: (...args: unknown[]) => void) => {
+				ensure(`vault:${event}`).add(cb);
+				return { key: `vault:${event}`, cb };
+			},
+			offref: (ref: { key: string; cb: (...args: unknown[]) => void }) => {
+				ensure(ref.key).delete(ref.cb);
+			},
+		},
+		metadataCache: {
+			resolved: true,
+			getFileCache: () => ({ frontmatter: { title: 'regular note' } }),
+			on: (event: string, cb: (...args: unknown[]) => void) => {
+				ensure(`cache:${event}`).add(cb);
+				return { key: `cache:${event}`, cb };
+			},
+			offref: (ref: { key: string; cb: (...args: unknown[]) => void }) => {
+				ensure(ref.key).delete(ref.cb);
+			},
+		},
+	} as unknown as App;
+
+	let reloads = 0;
+	const unregister = registerGanttDataRefresh({
+		app,
+		getCalendarFolderPath: () => 'calendar/',
+		maxDepth: 5,
+		getDependencyPaths: () => new Set(['boards/known.md']),
+		onReload: () => {
+			reloads += 1;
+		},
+	});
+
+	const unrelated = createFile('notes/unrelated.md');
+	emit('vault:modify', unrelated);
+	emit('cache:changed', unrelated);
+	emit('cache:resolved');
+	assert.strictEqual(reloads, 0);
+
+	emit('vault:modify', createFile('boards/known.md'));
+	assert.strictEqual(reloads, 1);
+	unregister();
 });

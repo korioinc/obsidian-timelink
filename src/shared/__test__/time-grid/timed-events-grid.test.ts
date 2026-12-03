@@ -17,8 +17,6 @@ void test('buildTimedDayEntries slices overnight timed event without endDate acr
 			dayOffset: 0,
 			timedResizing: null,
 			timedResizeRange: null,
-			timedDragging: null,
-			timedDragRange: null,
 		}).map((placement) => ({
 			startMinutes: placement.startMinutes,
 			endMinutes: placement.endMinutes,
@@ -44,8 +42,6 @@ void test('buildTimedDayEntries keeps next-day midnight as an exclusive zero-len
 			dayOffset: 0,
 			timedResizing: null,
 			timedResizeRange: null,
-			timedDragging: null,
-			timedDragRange: null,
 		});
 
 	assert.deepEqual(
@@ -73,8 +69,6 @@ void test('buildTimedDayEntries infers no-endDate midnight tail and hides zero-l
 			dayOffset: 0,
 			timedResizing: null,
 			timedResizeRange: null,
-			timedDragging: null,
-			timedDragRange: null,
 		});
 
 	assert.deepEqual(
@@ -85,4 +79,41 @@ void test('buildTimedDayEntries infers no-endDate midnight tail and hides zero-l
 		[{ startMinutes: 20 * 60, endMinutes: 24 * 60 }],
 	);
 	assert.deepEqual(buildForDay('2026-06-13'), []);
+});
+
+void test('buildTimedDayEntries applies timedResizeRange across days while keeping unresized days intact', () => {
+	const segment = createTimedEventSegment({
+		date: '2026-06-12',
+		startTime: '09:00',
+		endTime: '10:00',
+		endDate: undefined,
+	});
+	const timedResizeRange = {
+		startDateKey: '2026-06-12',
+		endDateKey: '2026-06-13',
+		startMinutes: 9 * 60,
+		endMinutes: 2 * 60,
+	};
+
+	const startDayEntries = buildTimedDayEntries({
+		segments: [segment],
+		dayKey: '2026-06-12',
+		dayOffset: 0,
+		timedResizing: segment,
+		timedResizeRange,
+	});
+	const nextDayEntries = buildTimedDayEntries({
+		segments: [segment],
+		dayKey: '2026-06-13',
+		dayOffset: 1,
+		timedResizing: segment,
+		timedResizeRange,
+	});
+
+	assert.strictEqual(startDayEntries.length, 1);
+	assert.strictEqual(startDayEntries[0]?.startMinutes, 9 * 60);
+	assert.strictEqual(startDayEntries[0]?.endMinutes, 24 * 60);
+	assert.strictEqual(nextDayEntries.length, 1);
+	assert.strictEqual(nextDayEntries[0]?.startMinutes, 0);
+	assert.strictEqual(nextDayEntries[0]?.endMinutes, 2 * 60);
 });

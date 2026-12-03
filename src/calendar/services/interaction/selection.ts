@@ -1,6 +1,18 @@
 import { normalizeRange } from '../../../shared/event/model-utils';
 import type { CreateEventState } from '../../types';
 
+export const buildEmptyCreateEventState = (dateKey: string): CreateEventState => ({
+	title: '',
+	startDate: dateKey,
+	endDate: '',
+	allDay: true,
+	taskEvent: false,
+	startTime: '',
+	endTime: '',
+	isCompleted: false,
+	color: '',
+});
+
 export type SelectionState = {
 	isSelecting: boolean;
 	anchorDateKey: string | null;
@@ -15,18 +27,6 @@ export const EMPTY_SELECTION: SelectionState = {
 	hoverDateKey: null,
 	startDateKey: null,
 	endDateKey: null,
-};
-
-const EMPTY_CREATE_MODAL: CreateEventState = {
-	title: '',
-	startDate: '',
-	endDate: '',
-	allDay: true,
-	taskEvent: false,
-	startTime: '',
-	endTime: '',
-	isCompleted: false,
-	color: '',
 };
 
 export const createSelectionHandlers = (
@@ -71,7 +71,7 @@ export const createSelectionPointerUpHandler = (
 			const startDate = selection.startDateKey;
 			const endDate = selection.endDateKey;
 			setCreateModal({
-				...EMPTY_CREATE_MODAL,
+				...buildEmptyCreateEventState(''),
 				startDate,
 				endDate: startDate === endDate ? '' : (endDate ?? ''),
 			});

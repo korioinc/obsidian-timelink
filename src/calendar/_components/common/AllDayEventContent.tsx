@@ -4,16 +4,15 @@ type AllDayEventContentProps = {
 	segment: EventSegment;
 	onToggleCompleted: (segment: EventSegment) => void;
 	containerClassName?: string;
-	checkboxClassName?: string;
-	checkboxStyle?: Record<string, string | number>;
 };
+
+const ALL_DAY_CHECKBOX_CLASS_NAME =
+	'timelink-task-checkbox -translate-y-[1px] shrink-0 cursor-pointer accent-[var(--text-success)]';
 
 export const AllDayEventContent = ({
 	segment,
 	onToggleCompleted,
-	containerClassName = 'inline-flex items-center gap-[1px]',
-	checkboxClassName = 'm-0 h-[10px] w-[10px] -translate-y-[1px] cursor-pointer border-2 border-white bg-transparent p-0 accent-[var(--text-success)]',
-	checkboxStyle,
+	containerClassName = 'inline-flex items-center gap-1',
 }: AllDayEventContentProps) => {
 	const startTime = segment.event.startTime?.trim() ?? '';
 	const hasStartTime = startTime.length > 0;
@@ -26,8 +25,7 @@ export const AllDayEventContent = ({
 					type="checkbox"
 					checked={Boolean(segment.event.completed)}
 					title={segment.event.completed ? 'Mark incomplete' : 'Mark complete'}
-					className={checkboxClassName}
-					style={checkboxStyle}
+					className={ALL_DAY_CHECKBOX_CLASS_NAME}
 					onPointerDown={(event) => {
 						event.stopPropagation();
 					}}

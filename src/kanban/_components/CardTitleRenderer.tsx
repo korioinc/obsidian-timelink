@@ -1,13 +1,28 @@
-import { getLeafFilePath } from '../services/leaf-service';
-import { createCardTitleLinkClickGuard } from '../utils/card-title-link-click-guard';
-import type { App, Component } from 'obsidian';
-import { MarkdownRenderer, Notice, TFile } from 'obsidian';
+import { normalizeMarkdownNewlines } from '../../shared/frontmatter/markdown-frontmatter';
+import { getLeafFilePath } from '../../shared/view/workspace-navigation';
+import { type App, Component, MarkdownRenderer, Notice, TFile } from 'obsidian';
 import { h } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 
+export const CARD_TITLE_LINK_CLICK_SUPPRESSION_MS = 250;
+
+const getInteractionTimestamp = (): number =>
+	(typeof window === 'undefined' ? undefined : window.performance?.now()) ?? Date.now();
+
+export function createCardTitleLinkClickGuard(getNow: () => number = getInteractionTimestamp) {
+	let suppressedUntil = 0;
+	return {
+		noteDragInteraction() {
+			suppressedUntil = getNow() + CARD_TITLE_LINK_CLICK_SUPPRESSION_MS;
+		},
+		shouldSuppressClick() {
+			return getNow() < suppressedUntil;
+		},
+	};
+}
+
 export type CardTitleMarkdownContext = {
 	app: App;
-	component: Component;
 	sourcePath: string;
 };
 
@@ -17,13 +32,20 @@ type CardTitleRendererProps = {
 };
 
 async function openCardTitleLink(app: App, href: string, sourcePath: string): Promise<void> {
-	const destination = app.metadataCache.getFirstLinkpathDest(href, sourcePath);
+	const hashIndex = href.indexOf('#');
+	const hasSubpath = hashIndex >= 0;
+	const linkPath = hasSubpath ? href.slice(0, hashIndex) : href;
+	const destination = app.metadataCache.getFirstLinkpathDest(linkPath, sourcePath);
 	if (destination instanceof TFile) {
 		const existingLeaf = app.workspace
 			.getLeavesOfType('markdown')
 			.find((leaf) => getLeafFilePath(leaf) === destination.path);
 		if (existingLeaf) {
 			await Promise.resolve(app.workspace.revealLeaf(existingLeaf));
+			app.workspace.setActiveLeaf?.(existingLeaf, { focus: true });
+			if (hasSubpath) {
+				await app.workspace.openLinkText(href, sourcePath, false);
+			}
 			return;
 		}
 	}
@@ -42,23 +64,29 @@ export function CardTitleRenderer({
 		const host = hostRef.current;
 		if (!host) return;
 		const dragContainer = host.closest<HTMLElement>('li[data-card-id]');
+		const renderComponent = new Component();
+		renderComponent.load();
+		const renderContainer = host.ownerDocument.createElement('span');
 
-		host.innerHTML = '';
 		let cancelled = false;
-		const displayTitle = title.replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
+		const displayTitle = normalizeMarkdownNewlines(title).replace(/\n/g, '<br>');
 
 		void MarkdownRenderer.render(
 			markdownContext.app,
 			displayTitle,
-			host,
+			renderContainer,
 			markdownContext.sourcePath,
-			markdownContext.component,
+			renderComponent,
 		)
 			.then(() => {
-				if (cancelled) return;
-				host.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
+				if (cancelled) {
+					renderComponent.unload();
+					return;
+				}
+				renderContainer.querySelectorAll<HTMLAnchorElement>('a').forEach((anchor) => {
 					anchor.setAttribute('draggable', 'false');
 				});
+				host.replaceChildren(...Array.from(renderContainer.childNodes));
 			})
 			.catch((error: unknown) => {
 				if (cancelled) return;
@@ -72,7 +100,7 @@ export function CardTitleRenderer({
 		const handleClick = (event: MouseEvent) => {
 			const target = event.target as HTMLElement | null;
 			if (!target) return;
-			const anchor = target.closest('a');
+			const anchor = target.closest('a.internal-link');
 			if (!anchor) return;
 			if (linkClickGuardRef.current.shouldSuppressClick()) {
 				event.preventDefault();
@@ -96,12 +124,13 @@ export function CardTitleRenderer({
 		host.addEventListener('click', handleClick);
 		return () => {
 			cancelled = true;
+			renderComponent.unload();
 			dragContainer?.removeEventListener('dragstart', handleDragInteraction);
 			dragContainer?.removeEventListener('dragend', handleDragInteraction);
 			host.removeEventListener('click', handleClick);
-			host.innerHTML = '';
+			host.replaceChildren();
 		};
-	}, [title, markdownContext.app, markdownContext.component, markdownContext.sourcePath]);
+	}, [title, markdownContext.app, markdownContext.sourcePath]);
 
-	return <span ref={hostRef} className="block pr-6" />;
+	return <span ref={hostRef} className="block pr-8 sm:pr-6 pointer-coarse:pr-8" />;
 }

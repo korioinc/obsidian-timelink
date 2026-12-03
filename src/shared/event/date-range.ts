@@ -1,8 +1,8 @@
 import {
 	addDays,
 	compareDateKey,
-	diffInDays,
 	formatDateKey,
+	isValidDateKey,
 	parseDateKey,
 	resolveEffectiveTimedEventRange,
 	toMinutes,
@@ -17,11 +17,12 @@ type DateRange = {
 export const resolveNormalizedEventDateRange = (
 	event: Pick<CalendarEvent, 'allDay' | 'date' | 'endDate' | 'startTime' | 'endTime'>,
 ): DateRange | null => {
-	if (!event.date) return null;
+	if (!isValidDateKey(event.date)) return null;
 	const startKey = event.date;
 	const timedRange = resolveEffectiveTimedEventRange(event);
-	let endKey = timedRange?.endKey ?? event.endDate ?? startKey;
-	const endMinutes = toMinutes(event.endTime);
+	const fallbackEndKey = isValidDateKey(event.endDate) ? event.endDate : startKey;
+	let endKey = timedRange?.endKey ?? fallbackEndKey;
+	const endMinutes = toMinutes(event.endTime, { allow24: true });
 	// Treat next-day 00:00 as an exclusive boundary for timed events.
 	if (!event.allDay && endMinutes === 0 && endKey !== startKey) {
 		endKey = formatDateKey(addDays(parseDateKey(endKey), -1));
@@ -30,21 +31,6 @@ export const resolveNormalizedEventDateRange = (
 		endKey = startKey;
 	}
 	return { startKey, endKey };
-};
-
-export const getShiftedDateRange = (
-	startKey: string,
-	endKey: string,
-	targetStartKey: string,
-): { start: string; end: string } => {
-	const baseStartDate = parseDateKey(startKey);
-	const baseEndDate = parseDateKey(endKey);
-	const targetStartDate = parseDateKey(targetStartKey);
-	const offset = diffInDays(baseStartDate, targetStartDate);
-	return {
-		start: formatDateKey(addDays(baseStartDate, offset)),
-		end: formatDateKey(addDays(baseEndDate, offset)),
-	};
 };
 
 export const isDateKeyInRange = (dateKey: string, range: DateRange): boolean => {

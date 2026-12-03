@@ -1,17 +1,21 @@
 import {
 	createEventEntry,
 	createEventModificationGuard,
-	createUpdateLocationHandler,
 	deleteEventEntry,
-	loadEventEntries,
 	moveEventEntry,
 	saveEventEntry,
 	type EventServiceDeps,
 } from '../event/event-service';
-import type { CalendarEvent, DeleteEventOptions, EditableEventResponse } from '../event/types';
-import { createNotice } from '../services/notice-service';
-import { useVaultPathDataLoader } from './use-vault-path-data-loader';
-import type { App } from 'obsidian';
+import { updateEventLocation } from '../event/event-sync';
+import type {
+	CalendarEvent,
+	DeleteEventOptions,
+	EditableEventResponse,
+	EventLocation,
+} from '../event/types';
+import { registerVaultPathRefresh } from '../vault/register-vault-refresh';
+import { useVaultDataLoader } from './use-vault-data-loader';
+import { Notice, type App } from 'obsidian';
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 
 export type EventEntriesCalendar = EventServiceDeps['calendar'] & {
@@ -23,44 +27,76 @@ type UseEventEntriesControllerParams = {
 	app: App;
 	calendar: EventEntriesCalendar;
 	creator: CalendarEvent['creator'];
+	errorMessage?: string;
 };
 
 type UseEventEntriesControllerResult = {
 	events: EditableEventResponse[];
 	loadError: string | null;
+	reload: () => Promise<void>;
 	notice: (message: string) => void;
-	handleSaveEvent: (next: EditableEventResponse, previous: EditableEventResponse) => Promise<void>;
-	handleDeleteEvent: (entry: EditableEventResponse, options?: DeleteEventOptions) => Promise<void>;
-	handleMoveEvent: (next: EditableEventResponse, previous: EditableEventResponse) => Promise<void>;
-	handleCreateEvent: (event: CalendarEvent) => Promise<void>;
+	handleSaveEvent: (
+		next: EditableEventResponse,
+		previous: EditableEventResponse,
+	) => Promise<boolean>;
+	handleDeleteEvent: (
+		entry: EditableEventResponse,
+		options?: DeleteEventOptions,
+	) => Promise<boolean>;
+	handleMoveEvent: (
+		next: EditableEventResponse,
+		previous: EditableEventResponse,
+	) => Promise<boolean>;
+	handleCreateEvent: (event: CalendarEvent) => Promise<boolean>;
 };
 
 export const useEventEntriesController = ({
 	app,
 	calendar,
 	creator,
+	errorMessage = 'Failed to load the calendar.',
 }: UseEventEntriesControllerParams): UseEventEntriesControllerResult => {
-	const [events, setEvents] = useState<EditableEventResponse[]>([]);
-	const notice = useMemo(() => createNotice(), []);
-	const getCalendarDirectory = useCallback(() => calendar.getDirectory(), [calendar]);
-
-	const loadEvents = useCallback(async () => loadEventEntries(calendar), [calendar]);
-	const { loadError, scheduleReload, reload } = useVaultPathDataLoader({
-		app,
-		directory: getCalendarDirectory,
-		load: loadEvents,
-		onLoaded: setEvents,
-		errorMessage: 'Failed to load the calendar.',
-		errorLogLabel: 'Failed to load calendar events',
-	});
+	const [directory, setDirectory] = useState(() => calendar.getDirectory());
+	const notice = useCallback((message: string) => {
+		new Notice(message);
+	}, []);
 
 	useEffect(() => {
+		setDirectory(calendar.getDirectory());
 		return calendar.onDirectoryChange?.(() => {
-			void reload();
+			setDirectory(calendar.getDirectory());
 		});
-	}, [calendar, reload]);
+	}, [calendar]);
 
-	const updateLocation = useMemo(() => createUpdateLocationHandler(setEvents), []);
+	const {
+		data: events,
+		setData: setEvents,
+		loadError,
+		scheduleReload,
+		reload,
+	} = useVaultDataLoader<EditableEventResponse[]>({
+		load: () => calendar.getEvents(),
+		subscribeRefresh: useCallback(
+			(onScheduleReload) =>
+				registerVaultPathRefresh(
+					{ vault: app.vault, metadataCache: app.metadataCache },
+					() => calendar.getDirectory(),
+					onScheduleReload,
+				),
+			[app.metadataCache, app.vault, calendar],
+		),
+		initialData: [],
+		errorMessage,
+		errorLogLabel: 'Failed to load calendar events',
+		reloadDeps: [calendar, directory],
+	});
+
+	const updateLocation = useCallback(
+		(previous: EventLocation, next: EventLocation) => {
+			setEvents((current) => updateEventLocation(current, previous, next));
+		},
+		[setEvents],
+	);
 	const beginModification = useMemo(() => createEventModificationGuard(), []);
 	const eventServiceDeps = useMemo<EventServiceDeps>(
 		() => ({
@@ -71,40 +107,36 @@ export const useEventEntriesController = ({
 			updateLocation,
 			beginModification,
 		}),
-		[beginModification, calendar, notice, scheduleReload, updateLocation],
+		[beginModification, calendar, notice, scheduleReload, setEvents, updateLocation],
 	);
 
 	const handleSaveEvent = useCallback(
-		async (next: EditableEventResponse, previous: EditableEventResponse) => {
-			await saveEventEntry(eventServiceDeps, next, previous);
-		},
+		(next: EditableEventResponse, previous: EditableEventResponse) =>
+			saveEventEntry(eventServiceDeps, next, previous),
 		[eventServiceDeps],
 	);
 
 	const handleDeleteEvent = useCallback(
-		async (entry: EditableEventResponse, options?: DeleteEventOptions) => {
-			await deleteEventEntry(eventServiceDeps, entry, options);
-		},
+		(entry: EditableEventResponse, options?: DeleteEventOptions) =>
+			deleteEventEntry(eventServiceDeps, entry, options),
 		[eventServiceDeps],
 	);
 
 	const handleMoveEvent = useCallback(
-		async (next: EditableEventResponse, previous: EditableEventResponse) => {
-			await moveEventEntry(eventServiceDeps, next, previous);
-		},
+		(next: EditableEventResponse, previous: EditableEventResponse) =>
+			moveEventEntry(eventServiceDeps, next, previous),
 		[eventServiceDeps],
 	);
 
 	const handleCreateEvent = useCallback(
-		async (event: CalendarEvent) => {
-			await createEventEntry(eventServiceDeps, event, creator);
-		},
+		(event: CalendarEvent) => createEventEntry(eventServiceDeps, event, creator),
 		[creator, eventServiceDeps],
 	);
 
 	return {
 		events,
 		loadError,
+		reload,
 		notice,
 		handleSaveEvent,
 		handleDeleteEvent,

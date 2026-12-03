@@ -1,4 +1,5 @@
-import { buildGanttYearView, collectGanttBoardSchedules } from '../../services/model-service.ts';
+import { collectGanttBoardSchedules } from '../../services/collector-service.ts';
+import { buildGanttYearView } from '../../services/model-service.ts';
 import { assert, test } from 'vitest';
 
 type MockFile = {
@@ -204,7 +205,7 @@ void test('buildGanttYearView clamps event ranges to selected year, drops empty 
 			},
 		],
 		2026,
-		new Date('2026-02-03T09:00:00Z'),
+		new Date(2026, 1, 3, 9, 0, 0),
 	);
 
 	assert.strictEqual(yearView.year, 2026);
@@ -264,7 +265,7 @@ void test('buildGanttYearView uses leap-year day counts', () => {
 			},
 		],
 		2028,
-		new Date('2027-02-03T09:00:00Z'),
+		new Date(2027, 1, 3, 9, 0, 0),
 	);
 
 	assert.strictEqual(yearView.totalDays, 366);
@@ -272,4 +273,114 @@ void test('buildGanttYearView uses leap-year day counts', () => {
 	assert.strictEqual(yearView.todayDayIndex, null);
 	assert.strictEqual(yearView.months[1]?.dayCount, 29);
 	assert.strictEqual(yearView.rows[0]?.spanDays, 3);
+});
+
+void test('collectGanttBoardSchedules sorts boards deterministically and skips unreadable boards', async () => {
+	const files = [
+		createFile('boards/zeta.md'),
+		createFile('boards/unreadable.md'),
+		createFile('boards/alpha.md'),
+	];
+	const fileMap = new Map(files.map((file) => [file.path, file]));
+	const app = {
+		vault: {
+			getMarkdownFiles: () => files,
+			getAbstractFileByPath: (path: string) => fileMap.get(path) ?? null,
+			cachedRead: (file: MockFile) => {
+				if (file.path === 'boards/unreadable.md') {
+					return Promise.reject(new Error('disk error'));
+				}
+				return Promise.resolve('---\nkanban-plugin: board\n---\n\n## Todo\n');
+			},
+		},
+		metadataCache: {
+			getFileCache: (file: MockFile) =>
+				file.path === 'boards/unreadable.md' ? { frontmatter: { 'kanban-plugin': 'board' } } : null,
+			getFirstLinkpathDest: () => null,
+		},
+	};
+
+	const originalWarn = console.warn;
+	console.warn = () => undefined;
+	try {
+		const schedules = await collectGanttBoardSchedules({
+			app,
+			calendarFolderPath: 'calendar',
+			maxDepth: 5,
+		});
+		assert.deepEqual(
+			schedules.map((board) => board.path),
+			['boards/alpha.md', 'boards/unreadable.md', 'boards/zeta.md'],
+		);
+		assert.deepEqual(schedules[1]?.rows, []);
+	} finally {
+		console.warn = originalWarn;
+	}
+});
+
+void test('collectGanttBoardSchedules ignores kanban settings markers inside fenced code blocks', async () => {
+	const boardWithFencedSettings = [
+		'---',
+		'kanban-plugin: board',
+		'---',
+		'',
+		'## Notes',
+		'',
+		'~~~~markdown',
+		'%% kanban:settings',
+		'```',
+		'{"show-add-list":false}',
+		'```',
+		'%%',
+		'~~~~',
+		'',
+		'## Scheduled',
+		'',
+		'- [ ] [[cards/alpha-card]]',
+	].join('\n');
+	const boardFile = createFile('boards/fenced.md');
+	const cardFile = createFile('cards/alpha-card.md');
+	const eventFile = createFile('calendar/alpha-event.md');
+	const filesByPath = {
+		[boardFile.path]: boardFile,
+		[cardFile.path]: cardFile,
+		[eventFile.path]: eventFile,
+	};
+	const frontmatterByPath: Record<string, Record<string, unknown>> = {
+		[boardFile.path]: { 'kanban-plugin': 'board' },
+		[cardFile.path]: { timelinkEvent: '[[calendar/alpha-event.md]]' },
+		[eventFile.path]: {
+			title: 'Fenced survivor',
+			date: '2026-03-10',
+			endDate: '2026-03-12',
+			allDay: true,
+		},
+	};
+	const app = {
+		vault: {
+			getMarkdownFiles: () => [boardFile],
+			getAbstractFileByPath: (path: string) =>
+				filesByPath[path as keyof typeof filesByPath] ?? null,
+			cachedRead: () => Promise.resolve(boardWithFencedSettings),
+		},
+		metadataCache: {
+			getFileCache: (file: MockFile) => ({ frontmatter: frontmatterByPath[file.path] }),
+			getFirstLinkpathDest: (linkPath: string) =>
+				filesByPath[linkPath as keyof typeof filesByPath] ??
+				filesByPath[`${linkPath}.md` as keyof typeof filesByPath] ??
+				null,
+		},
+	};
+
+	const schedules = await collectGanttBoardSchedules({
+		app,
+		calendarFolderPath: 'calendar',
+		maxDepth: 5,
+	});
+
+	assert.strictEqual(schedules.length, 1);
+	assert.deepEqual(
+		schedules[0]?.rows.map((row) => row.title),
+		['Fenced survivor'],
+	);
 });

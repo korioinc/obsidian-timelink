@@ -1,139 +1,19 @@
-import { TIMELINK_EVENT_KEY } from '../../shared/frontmatter/timelink-frontmatter';
-import {
-	getDeleteLinkedNoteLabel,
-	resolveCardRemovalTargets,
-} from '../services/card-removal-service';
+import { TIMELINK_EVENT_KEY } from '../../shared/frontmatter/file-frontmatter';
+import { requestConfirmationModal } from '../../shared/view/confirmation-modal';
+import { runActionWithErrorNotice } from '../../shared/view/workspace-navigation';
+import { resolveCardRemovalTargets } from '../services/card-link-resolver';
 import type { RemoveCardOptions } from '../types';
-import type { App } from 'obsidian';
-import { Menu, Modal, Setting } from 'obsidian';
+import { showMenuAtEventOrAnchor } from './menu-position';
+import { type App, Menu } from 'obsidian';
 
-type ApprovalResult = (value: boolean) => void;
-type CardRemovalApprovalResult = (value: { approved: boolean; deleteLinkedNote: boolean }) => void;
-
-class ApprovalModal extends Modal {
-	private message: string;
-	private onResolve: ApprovalResult;
-
-	constructor(app: App, message: string, onResolve: ApprovalResult) {
-		super(app);
-		this.message = message;
-		this.onResolve = onResolve;
-	}
-
-	onOpen(): void {
-		const { contentEl } = this;
-		contentEl.empty();
-		contentEl.createEl('p', { text: this.message });
-		const actions = contentEl.createDiv({ cls: 'modal-button-container' });
-		const cancelButton = actions.createEl('button', { text: 'Cancel' });
-		cancelButton.addEventListener('click', () => {
-			this.onResolve(false);
-			this.close();
-		});
-		const approveButton = actions.createEl('button', { text: 'Confirm', cls: 'mod-cta' });
-		approveButton.addEventListener('click', () => {
-			this.onResolve(true);
-			this.close();
-		});
-	}
-
-	onClose(): void {
-		this.onResolve(false);
-		this.contentEl.empty();
-	}
+export function getDeleteLinkedNoteLabel(hasLinkedEvent: boolean): string {
+	return hasLinkedEvent ? 'Also delete linked note and linked event' : 'Also delete linked note';
 }
 
-export function requestApproval(app: App, message: string): Promise<boolean> {
-	return new Promise<boolean>((resolve) => {
-		const modal = new ApprovalModal(app, message, resolve);
-		modal.open();
-	});
-}
-
-class CardRemovalApprovalModal extends Modal {
-	private message: string;
-	private showDeleteLinkedNote: boolean;
-	private deleteLinkedNoteLabel: string;
-	private deleteLinkedNote = false;
-	private onResolve: CardRemovalApprovalResult;
-	private resolved = false;
-
-	constructor(
-		app: App,
-		params: {
-			message: string;
-			showDeleteLinkedNote: boolean;
-			deleteLinkedNoteLabel: string;
-		},
-		onResolve: CardRemovalApprovalResult,
-	) {
-		super(app);
-		this.message = params.message;
-		this.showDeleteLinkedNote = params.showDeleteLinkedNote;
-		this.deleteLinkedNoteLabel = params.deleteLinkedNoteLabel;
-		this.onResolve = onResolve;
-	}
-
-	private resolve(value: { approved: boolean; deleteLinkedNote: boolean }): void {
-		if (this.resolved) return;
-		this.resolved = true;
-		this.onResolve(value);
-	}
-
-	onOpen(): void {
-		const { contentEl } = this;
-		contentEl.empty();
-		contentEl.createEl('p', { text: this.message });
-		if (this.showDeleteLinkedNote) {
-			new Setting(contentEl).setName(this.deleteLinkedNoteLabel).addToggle((toggle) => {
-				toggle.setValue(this.deleteLinkedNote);
-				toggle.onChange((value) => {
-					this.deleteLinkedNote = value;
-				});
-			});
-		}
-		const actions = contentEl.createDiv({ cls: 'modal-button-container' });
-		const cancelButton = actions.createEl('button', { text: 'Cancel' });
-		cancelButton.addEventListener('click', () => {
-			this.resolve({ approved: false, deleteLinkedNote: false });
-			this.close();
-		});
-		const approveButton = actions.createEl('button', { text: 'Confirm', cls: 'mod-cta' });
-		approveButton.addEventListener('click', () => {
-			this.resolve({
-				approved: true,
-				deleteLinkedNote: this.showDeleteLinkedNote ? this.deleteLinkedNote : false,
-			});
-			this.close();
-		});
-	}
-
-	onClose(): void {
-		this.resolve({ approved: false, deleteLinkedNote: false });
-		this.contentEl.empty();
-	}
-}
-
-function requestCardRemovalApproval(
-	app: App,
-	params: {
-		showDeleteLinkedNote: boolean;
-		hasLinkedEvent: boolean;
-	},
-): Promise<{ approved: boolean; deleteLinkedNote: boolean }> {
-	return new Promise((resolve) => {
-		const modal = new CardRemovalApprovalModal(
-			app,
-			{
-				message: 'Delete this card?',
-				showDeleteLinkedNote: params.showDeleteLinkedNote,
-				deleteLinkedNoteLabel: getDeleteLinkedNoteLabel(params.hasLinkedEvent),
-			},
-			resolve,
-		);
-		modal.open();
-	});
-}
+export type LaneMenuSummary = {
+	id: string;
+	title: string;
+};
 
 type CardMenuCallbacks = {
 	onStartEdit: (cardId: string, title: string) => void;
@@ -141,6 +21,7 @@ type CardMenuCallbacks = {
 	onCopyCardLink: (cardId: string) => void;
 	onCreateEventFromCard: (cardId: string) => void;
 	onRemoveCard: (cardId: string, options?: RemoveCardOptions) => Promise<void>;
+	onMoveCard: (cardId: string, toLaneId: string, toIndex: number) => Promise<void>;
 };
 
 type ShowCardMenuParams = CardMenuCallbacks & {
@@ -150,6 +31,10 @@ type ShowCardMenuParams = CardMenuCallbacks & {
 	sourcePath: string;
 	cardId: string;
 	title: string;
+	laneId: string;
+	cardIndex: number;
+	laneCardCount: number;
+	lanes: LaneMenuSummary[];
 };
 
 export function showCardMenu(params: ShowCardMenuParams): void {
@@ -160,11 +45,16 @@ export function showCardMenu(params: ShowCardMenuParams): void {
 		sourcePath,
 		cardId,
 		title,
+		laneId,
+		cardIndex,
+		laneCardCount,
+		lanes,
 		onStartEdit,
 		onCreateNoteFromCard,
 		onCopyCardLink,
 		onCreateEventFromCard,
 		onRemoveCard,
+		onMoveCard,
 	} = params;
 	event.preventDefault();
 	event.stopPropagation();
@@ -189,25 +79,52 @@ export function showCardMenu(params: ShowCardMenuParams): void {
 			onCreateEventFromCard(cardId);
 		});
 	});
+	const canMoveUp = cardIndex > 0;
+	const canMoveDown = cardIndex < laneCardCount - 1;
+	const otherLanes = lanes.filter((lane) => lane.id !== laneId);
+	if (canMoveUp || canMoveDown || otherLanes.length > 0) {
+		menu.addSeparator();
+		if (canMoveUp) {
+			menu.addItem((item) => {
+				item.setTitle('Move card up').onClick(() => {
+					void onMoveCard(cardId, laneId, cardIndex - 1);
+				});
+			});
+		}
+		if (canMoveDown) {
+			menu.addItem((item) => {
+				item.setTitle('Move card down').onClick(() => {
+					void onMoveCard(cardId, laneId, cardIndex + 1);
+				});
+			});
+		}
+		for (const destination of otherLanes) {
+			menu.addItem((item) => {
+				item.setTitle(`Move to ${destination.title}`).onClick(() => {
+					void onMoveCard(cardId, destination.id, Infinity);
+				});
+			});
+		}
+	}
 	menu.addSeparator();
 	menu.addItem((item) => {
 		item.setTitle('Delete card').onClick(() => {
-			void (async () => {
-				const targets = resolveCardRemovalTargets(app, sourcePath, title, TIMELINK_EVENT_KEY);
-				const approval = await requestCardRemovalApproval(app, {
-					showDeleteLinkedNote: Boolean(targets.linkedCardFile),
-					hasLinkedEvent: Boolean(targets.linkedEventFile),
-				});
-				if (!approval.approved) return;
-				await onRemoveCard(cardId, { deleteLinkedNote: approval.deleteLinkedNote });
-			})();
+			void runActionWithErrorNotice(
+				'Failed to delete kanban card',
+				'Failed to delete card.',
+				async () => {
+					const targets = resolveCardRemovalTargets(app, sourcePath, title, TIMELINK_EVENT_KEY);
+					const approval = await requestConfirmationModal(app, {
+						message: 'Delete this card?',
+						toggleLabel: targets.linkedCardFile
+							? getDeleteLinkedNoteLabel(Boolean(targets.linkedEventFile))
+							: undefined,
+					});
+					if (!approval.approved) return;
+					await onRemoveCard(cardId, { deleteLinkedNote: approval.toggleValue });
+				},
+			);
 		});
 	});
-	const MouseEventConstructor = anchorEl.ownerDocument.defaultView?.MouseEvent;
-	if (MouseEventConstructor && event instanceof MouseEventConstructor) {
-		menu.showAtMouseEvent(event);
-		return;
-	}
-	const anchorRect = anchorEl.getBoundingClientRect();
-	menu.showAtPosition({ x: anchorRect.left, y: anchorRect.bottom }, anchorEl.ownerDocument);
+	showMenuAtEventOrAnchor(menu, event, anchorEl);
 }

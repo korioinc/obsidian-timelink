@@ -2,7 +2,7 @@ import {
 	createAllDayEventSegment as createSegment,
 	createEventModalState as createModalState,
 } from '../../../shared/__test__/helpers/event-factories.ts';
-import { createEventInteractionHandlers } from '../../../shared/event/interaction-handlers.ts';
+import { createEventInteractionHandlers } from '../../../shared/event/modal-interaction.ts';
 import type {
 	CalendarEvent,
 	CreateEventState,

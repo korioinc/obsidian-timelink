@@ -1,13 +1,7 @@
 import { toMinutes } from '../../shared/event/model-utils';
-import { MinHeap } from '../../shared/utils/min-heap';
-import type {
-	EventSegment,
-	WeekDayKey,
-	WeekEventLayout,
-	WeekMultiDayPlacement,
-	WeekSingleDayPlacement,
-} from '../types';
+import type { EventSegment, WeekDayKey, WeekEventLayout, WeekEventPlacement } from '../types';
 import { compareEventTimeMinutesThenTitle } from './event-order';
+import { MinHeap } from './min-heap';
 
 type SelectionRange = { startIndex: number; endIndex: number };
 export type SelectionSpan = { columnStart: number; span: number };
@@ -46,8 +40,6 @@ export const getSelectionSpanForWeek = (
 	};
 };
 
-export const getRowCapacity = (gridRowCapacity: number) => Math.max(0, gridRowCapacity - 1);
-
 const clampToWeek = (
 	startIndex: number,
 	endIndex: number,
@@ -59,23 +51,7 @@ const clampToWeek = (
 	return { clampedStart, clampedEnd };
 };
 
-const compareStackItems = (
-	a: {
-		stackRow: number;
-		segment: EventSegment;
-		clampedStart: number;
-		clampedEnd: number;
-	},
-	b: {
-		stackRow: number;
-		segment: EventSegment;
-		clampedStart: number;
-		clampedEnd: number;
-	},
-) => {
-	if (a.stackRow !== b.stackRow) {
-		return a.stackRow - b.stackRow;
-	}
+const compareWeekLayoutItems = (a: WeekLayoutItem, b: WeekLayoutItem) => {
 	if (a.segment.startIndex !== b.segment.startIndex) {
 		return a.segment.startIndex - b.segment.startIndex;
 	}
@@ -124,70 +100,66 @@ type WeekLayoutItem = {
 	isActualEnd: boolean;
 };
 
-const compareWeekLayoutItems = (a: WeekLayoutItem, b: WeekLayoutItem) =>
-	compareStackItems(
-		{
-			stackRow: 0,
-			segment: a.segment,
-			clampedStart: a.clampedStart,
-			clampedEnd: a.clampedEnd,
-		},
-		{
-			stackRow: 0,
-			segment: b.segment,
-			clampedStart: b.clampedStart,
-			clampedEnd: b.clampedEnd,
-		},
-	);
-
 type ActiveWeekRow = {
 	endIndex: number;
 	rowIndex: number;
 };
 
 export const getWeekEventLayout = (
-	eventRows: EventSegment[][],
+	eventSegments: EventSegment[],
 	weekStartIndex: number,
 	weekEndIndex: number,
 	rowCapacity: number,
 ): WeekEventLayout => {
+	const hiddenCountsByDay = createHiddenCounts();
+	const items: WeekLayoutItem[] = [];
+
+	for (const segment of eventSegments) {
+		if (segment.endIndex < weekStartIndex || segment.startIndex > weekEndIndex) continue;
+		const { clampedStart, clampedEnd } = clampToWeek(
+			segment.startIndex,
+			segment.endIndex,
+			weekStartIndex,
+			weekEndIndex,
+		);
+		if (clampedStart > clampedEnd) continue;
+		if (rowCapacity <= 0) {
+			incrementHiddenCountsForSpan(
+				hiddenCountsByDay,
+				segment.startIndex,
+				segment.endIndex,
+				weekStartIndex,
+				weekEndIndex,
+			);
+			continue;
+		}
+		const columnStart = clampedStart - weekStartIndex + 1;
+		const spanInWeek = clampedEnd - clampedStart + 1;
+		const isActualStart =
+			segment.startIndex === clampedStart &&
+			(!segment.actualStart || segment.actualStart === segment.start);
+		const isActualEnd =
+			segment.endIndex === clampedEnd && (!segment.actualEnd || segment.actualEnd === segment.end);
+		items.push({
+			segment,
+			clampedStart,
+			clampedEnd,
+			columnStart,
+			spanInWeek,
+			isSpanStart: isActualStart,
+			isSpanEnd: isActualEnd,
+			isActualEnd,
+		});
+	}
+
 	if (rowCapacity <= 0) {
 		return {
 			rowCapacity,
 			weekRowCount: 0,
 			multiDayPlacements: [],
 			singleDayPlacements: [],
-			hiddenCountsByDay: createHiddenCounts(),
+			hiddenCountsByDay,
 		};
-	}
-	const hiddenCountsByDay = createHiddenCounts();
-	const items: WeekLayoutItem[] = [];
-
-	for (const row of eventRows) {
-		for (const segment of row) {
-			if (segment.endIndex < weekStartIndex || segment.startIndex > weekEndIndex) continue;
-			const { clampedStart, clampedEnd } = clampToWeek(
-				segment.startIndex,
-				segment.endIndex,
-				weekStartIndex,
-				weekEndIndex,
-			);
-			if (clampedStart > clampedEnd) continue;
-			const columnStart = clampedStart - weekStartIndex + 1;
-			const spanInWeek = clampedEnd - clampedStart + 1;
-			const isActualStart = segment.startIndex === clampedStart;
-			const isActualEnd = segment.endIndex === clampedEnd;
-			items.push({
-				segment,
-				clampedStart,
-				clampedEnd,
-				columnStart,
-				spanInWeek,
-				isSpanStart: isActualStart,
-				isSpanEnd: isActualEnd,
-				isActualEnd,
-			});
-		}
 	}
 
 	items.sort(compareWeekLayoutItems);
@@ -197,9 +169,8 @@ export const getWeekEventLayout = (
 	);
 	const availableRows = new MinHeap<number>((left, right) => left - right);
 	let weekRowCount = 0;
-	const placements: Array<
-		(WeekMultiDayPlacement | WeekSingleDayPlacement) & { spanType: 'multi' | 'single' }
-	> = [];
+	const multiDayPlacements: WeekEventPlacement[] = [];
+	const singleDayPlacements: WeekEventPlacement[] = [];
 
 	for (const item of items) {
 		while ((activeRows.peek()?.endIndex ?? Number.POSITIVE_INFINITY) < item.clampedStart) {
@@ -222,7 +193,7 @@ export const getWeekEventLayout = (
 			);
 			continue;
 		}
-		const basePlacement = {
+		const placement: WeekEventPlacement = {
 			segment: item.segment,
 			weekRow: rowIndex,
 			columnStart: item.columnStart,
@@ -232,28 +203,11 @@ export const getWeekEventLayout = (
 			isActualEnd: item.isActualEnd,
 		};
 		if (item.segment.span <= 1) {
-			placements.push({
-				...basePlacement,
-				cellIndex: item.clampedStart,
-				dayOffset: (item.clampedStart - weekStartIndex) as WeekDayKey,
-				spanType: 'single',
-			});
+			singleDayPlacements.push(placement);
 			continue;
 		}
-		placements.push({
-			...basePlacement,
-			spanType: 'multi',
-		});
+		multiDayPlacements.push(placement);
 	}
-
-	const multiDayPlacements: WeekMultiDayPlacement[] = placements.filter(
-		(placement): placement is WeekMultiDayPlacement & { spanType: 'multi' } =>
-			placement.spanType === 'multi',
-	);
-	const singleDayPlacements: WeekSingleDayPlacement[] = placements.filter(
-		(placement): placement is WeekSingleDayPlacement & { spanType: 'single' } =>
-			placement.spanType === 'single',
-	);
 
 	return {
 		rowCapacity,

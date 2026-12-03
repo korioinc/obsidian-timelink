@@ -163,11 +163,6 @@ void test('dragging a multi-day event preserves the grabbed-day offset', () => {
 	assert.strictEqual(dragHoverDateKey, '2026-03-01');
 
 	const handleDragEnd = handleDragEndFactory(
-		() => dragging,
-		() => dragHoverDateKey,
-		(dateKey) => {
-			droppedTo = dateKey;
-		},
 		(next) => {
 			dragging = next;
 		},
@@ -181,6 +176,7 @@ void test('dragging a multi-day event preserves the grabbed-day offset', () => {
 
 	assert.strictEqual(droppedTo, null);
 	assert.strictEqual(dragging, null);
+	assert.strictEqual(dragHoverDateKey, null);
 });
 
 void test('drag capture applies the grabbed-day offset to hover and drop dates', () => {
@@ -205,6 +201,7 @@ void test('drag capture applies the grabbed-day offset to hover and drop dates',
 		clientX: 100,
 		clientY: 100,
 		preventDefault: () => undefined,
+		stopPropagation: () => undefined,
 	} as DragEvent;
 
 	handlers.handleDragOverCapture(event);
@@ -462,19 +459,13 @@ void test('handleDropFactory does not move event without date', () => {
 	assert.strictEqual(clearedHover, null);
 });
 
-void test('handleDragEndFactory drops when hover date changed and no drop fired', () => {
-	let droppedTo: string | null = null;
+void test('handleDragEndFactory clears state on cancel without committing drop', () => {
 	let clearedDragging: EventSegment | null = createSegment();
 	let clearedHover: string | null = '2026-03-04';
 	const didDropRef = { current: false };
 	const popoverDragRef = { current: true };
 
 	const handleDragEnd = handleDragEndFactory(
-		() => createSegment({ date: '2026-03-01' }, { start: '2026-03-01' }),
-		() => '2026-03-04',
-		(dateKey) => {
-			droppedTo = dateKey;
-		},
 		(next) => {
 			clearedDragging = next;
 		},
@@ -487,7 +478,6 @@ void test('handleDragEndFactory drops when hover date changed and no drop fired'
 
 	handleDragEnd();
 
-	assert.strictEqual(droppedTo, '2026-03-04');
 	assert.strictEqual(clearedDragging, null);
 	assert.strictEqual(clearedHover, null);
 	assert.strictEqual(didDropRef.current, false);
@@ -582,11 +572,15 @@ void test('createDragCaptureHandlers updates hover and forwards drop key', () =>
 		},
 	);
 	let prevented = 0;
+	let stopped = 0;
 	const event = {
 		clientX: 400,
 		clientY: 200,
 		preventDefault: () => {
 			prevented += 1;
+		},
+		stopPropagation: () => {
+			stopped += 1;
 		},
 	} as DragEvent;
 
@@ -595,6 +589,7 @@ void test('createDragCaptureHandlers updates hover and forwards drop key', () =>
 	handlers.handleDropCapture(event);
 
 	assert.strictEqual(prevented, 3);
+	assert.strictEqual(stopped, 1);
 	assert.strictEqual(hovered, '2026-03-05');
 	assert.strictEqual(dropped, '2026-03-05');
 });

@@ -3,7 +3,7 @@ import { useDatedEventViewController } from '../shared/hooks/use-dated-event-vie
 import {
 	DatedEventItemView,
 	type DatedEventItemViewPluginContext,
-} from '../shared/view/dated-event-item-view';
+} from '../shared/view/mounted-item-view';
 import { CalendarHeader } from './_components/calendar-header';
 import { CALENDAR_VIEW_TYPE } from './constants';
 import type { FullNoteCalendar } from './services/model-service';
@@ -42,9 +42,10 @@ const CalendarRoot = ({ app, calendar, onOpenNote }: CalendarUIProps) => {
 	const [viewMode, setViewMode] = useState<CalendarViewMode>('month');
 	const {
 		currentDate,
-		setCurrentDate,
+		now,
 		events,
 		loadError,
+		reload,
 		handleOpenNote,
 		handlePrev,
 		handleNext,
@@ -76,16 +77,16 @@ const CalendarRoot = ({ app, calendar, onOpenNote }: CalendarUIProps) => {
 		onMoveEvent: handleMoveEvent,
 		onCreateEvent: handleCreateEvent,
 		initialDate: currentDate,
-		onDateChange: setCurrentDate,
+		now,
 	};
 
 	return (
-		<div className="flex h-full w-full flex-col overflow-hidden">
+		<div className="flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden">
 			{loadError ? (
-				<EventLoadErrorPanel message={loadError} />
+				<EventLoadErrorPanel message={loadError} onRetry={() => void reload()} />
 			) : (
 				<>
-					<div className="sticky top-0 z-40 bg-[var(--background-primary)]">
+					<div className="sticky top-0 z-40 shrink-0 bg-[var(--background-primary)]">
 						<CalendarHeader
 							title={currentViewTitle}
 							onPrev={handlePrev}
@@ -102,19 +103,6 @@ const CalendarRoot = ({ app, calendar, onOpenNote }: CalendarUIProps) => {
 	);
 };
 
-const mountCalendarUI = (
-	containerEl: HTMLElement,
-	app: App,
-	calendar: FullNoteCalendar,
-	onOpenNote: (path: string) => Promise<void> | void,
-): void => {
-	render(<CalendarRoot app={app} calendar={calendar} onOpenNote={onOpenNote} />, containerEl);
-};
-
-const unmountCalendarUI = (containerEl: HTMLElement): void => {
-	render(null, containerEl);
-};
-
 export class TimeLinkCalendarView extends DatedEventItemView<FullNoteCalendar> {
 	constructor(leaf: WorkspaceLeaf, plugin: CalendarViewPluginContext) {
 		super(leaf, plugin);
@@ -129,7 +117,7 @@ export class TimeLinkCalendarView extends DatedEventItemView<FullNoteCalendar> {
 	}
 
 	getIcon(): string {
-		return 'calendar-glyph';
+		return 'calendar-days';
 	}
 
 	protected getNotReadyText(): string {
@@ -142,10 +130,10 @@ export class TimeLinkCalendarView extends DatedEventItemView<FullNoteCalendar> {
 		calendar: FullNoteCalendar,
 		onOpenNote: (path: string) => Promise<void> | void,
 	): void {
-		mountCalendarUI(containerEl, app, calendar, onOpenNote);
+		render(<CalendarRoot app={app} calendar={calendar} onOpenNote={onOpenNote} />, containerEl);
 	}
 
 	protected unmountDatedView(containerEl: HTMLElement): void {
-		unmountCalendarUI(containerEl);
+		render(null, containerEl);
 	}
 }

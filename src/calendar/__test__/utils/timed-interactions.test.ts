@@ -5,7 +5,7 @@ import {
 	deriveTimedDragRange,
 	deriveTimedResizeRange,
 	resolveTimedDragHoverState,
-} from '../../../shared/event/time-grid-interactions.ts';
+} from '../../../shared/time-grid/timed-event-mutations.ts';
 import { assert, test } from 'vitest';
 
 void test('deriveTimedResizeRange returns null without active segment', () => {
@@ -115,7 +115,7 @@ void test('buildTimedDragDropEvent updates date/time and preserves event fields'
 	assert.strictEqual(updated.title, beforeTitle);
 	assert.strictEqual(updated.allDay, false);
 	assert.strictEqual(updated.date, '2026-03-02');
-	assert.strictEqual(updated.endDate, '2026-03-02');
+	assert.strictEqual(updated.endDate, undefined);
 	assert.strictEqual(updated.startTime, '10:00');
 	assert.strictEqual(updated.endTime, '11:00');
 	assert.strictEqual(segment.event.date, beforeDate);
@@ -145,7 +145,7 @@ void test('buildTimedDragDropEvent rolls 24:00 start over to next-day 00:00', ()
 
 	assert.strictEqual(updated.date, '2026-03-03');
 	assert.strictEqual(updated.startTime, '00:00');
-	assert.strictEqual(updated.endDate, '2026-03-03');
+	assert.strictEqual(updated.endDate, undefined);
 	assert.strictEqual(updated.endTime, '01:00');
 });
 

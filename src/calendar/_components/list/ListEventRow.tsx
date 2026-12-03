@@ -10,6 +10,8 @@ import type { JSX } from 'preact';
 type ListEventRowProps = {
 	segment: EventSegment;
 	kind: 'all-day' | 'timed';
+	startMinutes?: number;
+	endMinutes?: number;
 	onClick: (segment: EventSegment) => void;
 	onToggleCompleted: (segment: EventSegment) => void;
 };
@@ -17,16 +19,19 @@ type ListEventRowProps = {
 export const ListEventRow = ({
 	segment,
 	kind,
+	startMinutes,
+	endMinutes,
 	onClick,
 	onToggleCompleted,
 }: ListEventRowProps): JSX.Element => {
 	const color = normalizeEventColor(segment.event.color) ?? DEFAULT_EVENT_COLOR;
+	const resolvedStartMinutes = startMinutes ?? toMinutes(segment.event.startTime) ?? 0;
+	const resolvedEndMinutes =
+		endMinutes ?? toMinutes(segment.event.endTime, { allow24: true }) ?? resolvedStartMinutes;
 	const timeLabel =
 		kind === 'all-day'
 			? 'all-day'
-			: `${formatTime(toMinutes(segment.event.startTime) ?? 0)} - ${formatTime(
-					toMinutes(segment.event.endTime) ?? toMinutes(segment.event.startTime) ?? 0,
-				)}`;
+			: `${formatTime(resolvedStartMinutes)} - ${formatTime(resolvedEndMinutes)}`;
 
 	return (
 		<div
@@ -44,8 +49,13 @@ export const ListEventRow = ({
 				<input
 					type="checkbox"
 					checked={Boolean(segment.event.completed)}
-					className="m-0 h-[12px] w-[12px] cursor-pointer border-2 border-white bg-transparent p-0 accent-[var(--text-success)]"
+					className="timelink-task-checkbox timelink-task-checkbox--list shrink-0 cursor-pointer accent-[var(--text-success)]"
 					onClick={(event) => event.stopPropagation()}
+					onKeyDown={(event) => {
+						if (event.key === ' ') {
+							event.stopPropagation();
+						}
+					}}
 					onChange={(event) => {
 						event.stopPropagation();
 						event.preventDefault();
@@ -53,7 +63,9 @@ export const ListEventRow = ({
 					}}
 				/>
 			) : null}
-			<span className={`${segment.event.completed ? 'line-through opacity-60' : ''}`}>
+			<span
+				className={`min-w-0 wrap-anywhere ${segment.event.completed ? 'line-through opacity-60' : ''}`}
+			>
 				{segment.event.title}
 			</span>
 		</div>

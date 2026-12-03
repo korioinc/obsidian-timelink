@@ -1,8 +1,7 @@
 import {
-	getMinutesFromPointer,
+	getMinutesFromY,
 	normalizeTimeSelection,
-	snapMinutes,
-} from '../../../shared/event/time-grid-interactions.ts';
+} from '../../../shared/time-grid/pointer-geometry.ts';
 import { TIMELINE_SLOT_MINUTES } from '../../constants.ts';
 import { assert, test } from 'vitest';
 
@@ -31,9 +30,6 @@ void test('normalizeTimelineTimeSelection uses timeline step and minimum duratio
 });
 
 void test('resolveTimelineMinutesFromPointer snaps with timeline slot granularity', () => {
-	const minutes = snapMinutes(
-		getMinutesFromPointer(241, rect, 14, TIMELINE_SLOT_MINUTES),
-		TIMELINE_SLOT_MINUTES,
-	);
+	const minutes = getMinutesFromY(241, rect.top, 14, TIMELINE_SLOT_MINUTES);
 	assert.strictEqual(minutes, 20);
 });

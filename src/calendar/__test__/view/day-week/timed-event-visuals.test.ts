@@ -1,4 +1,4 @@
-import { deriveTimedEventVisualState } from '../../../../shared/event/timed-visual-model.ts';
+import { deriveTimedEventVisualState } from '../../../../shared/time-grid/timed-event-render-model.ts';
 import { assert, test } from 'vitest';
 
 type TimedEventVisualStateParams = Parameters<typeof deriveTimedEventVisualState>[0];
@@ -13,7 +13,6 @@ const createBaseParams = (
 	placementEndMinutes: 600,
 	slotMinutes: 30,
 	slotHeight: 28,
-	isDraggingEvent: false,
 	isResizingEvent: false,
 	timedDragStartMinutes: null,
 	timedDragEndMinutes: null,
@@ -25,7 +24,6 @@ const createBaseParams = (
 void test('deriveTimedEventVisualState uses drag range for labels and visual bounds', () => {
 	const result = deriveTimedEventVisualState(
 		createBaseParams({
-			isDraggingEvent: true,
 			timedDragStartMinutes: 660,
 			timedDragEndMinutes: 750,
 		}),
@@ -34,7 +32,7 @@ void test('deriveTimedEventVisualState uses drag range for labels and visual bou
 	assert.strictEqual(result.labelStartMinutes, 660);
 	assert.strictEqual(result.labelEndMinutes, 750);
 	assert.strictEqual(result.visualTop, (660 / 30) * 28);
-	assert.strictEqual(result.visualHeight, 40);
+	assert.strictEqual(result.visualHeight, 84);
 });
 
 void test('deriveTimedEventVisualState applies same-day resize range', () => {

@@ -15,9 +15,9 @@ type HeaderIconButtonProps = {
 };
 
 const iconButtonClass =
-	'flex h-5 w-5 items-center justify-center rounded-lg border border-transparent bg-[var(--background-secondary)] text-[11px] text-[color:var(--text-normal)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]';
+	'flex h-7 w-7 pointer-coarse:h-8 pointer-coarse:w-8 sm:h-5 sm:w-5 items-center justify-center rounded-lg border border-transparent bg-[var(--background-secondary)] text-[11px] text-[color:var(--text-normal)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]';
 const mutedIconButtonClass =
-	'flex h-5 w-5 items-center justify-center rounded-lg border border-transparent bg-[var(--background-secondary)] text-[color:var(--text-muted)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]';
+	'flex h-7 w-7 pointer-coarse:h-8 pointer-coarse:w-8 sm:h-5 sm:w-5 items-center justify-center rounded-lg border border-transparent bg-[var(--background-secondary)] text-[color:var(--text-muted)] transition hover:bg-[var(--background-modifier-hover)] hover:text-[color:var(--text-normal)]';
 
 const HeaderIconButton = ({
 	className,
@@ -63,7 +63,7 @@ export const TimelineHeader = ({
 			borderColor: 'color-mix(in srgb, var(--background-modifier-border) 26%, transparent)',
 		}}
 	>
-		<div className="flex shrink-0 items-center gap-1.5">
+		<div className="timelink-button-group flex shrink-0 items-center gap-1.5">
 			<HeaderIconButton className={iconButtonClass} ariaLabel="Previous day" onActivate={onPrev}>
 				←
 			</HeaderIconButton>

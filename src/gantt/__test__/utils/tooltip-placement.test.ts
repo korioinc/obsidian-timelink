@@ -1,4 +1,4 @@
-import { resolveGanttTooltipPlacement } from '../../utils/tooltip-placement.ts';
+import { resolveGanttTooltipPlacement } from '../../services/year-grid-layout.ts';
 import { assert, test } from 'vitest';
 
 void test('resolveGanttTooltipPlacement renders the first gantt row tooltip below the bar', () => {

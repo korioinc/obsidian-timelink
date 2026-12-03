@@ -1,4 +1,4 @@
-import { deriveNowIndicatorState } from '../../time-grid/now-indicator.ts';
+import { deriveNowIndicatorState } from '../../time-grid/timed-events-grid.ts';
 import { assert, test } from 'vitest';
 
 void test('deriveNowIndicatorState returns today index visibility and nowTop', () => {

@@ -8,12 +8,14 @@ type DayColumnCellProps = {
 	className?: string;
 	style?: Record<string, string | number>;
 	onClick?: () => void;
-	onPointerDown?: () => void;
+	onPointerDown?: (event: PointerEvent) => void;
 	onPointerEnter?: () => void;
 	children?: ComponentChildren;
 };
 
 const TODAY_BORDER_COLOR = 'color-mix(in srgb, var(--text-error) 78%, black)';
+const PRESSED_BG_COLOR = 'color-mix(in srgb, var(--interactive-accent) 16%, transparent)';
+const TODAY_BG_COLOR = 'color-mix(in srgb, var(--interactive-accent) 4%, transparent)';
 
 export const DayColumnCell = ({
 	dateKey,
@@ -27,8 +29,10 @@ export const DayColumnCell = ({
 	onPointerEnter,
 	children,
 }: DayColumnCellProps) => {
+	const backgroundColor = isPressed ? PRESSED_BG_COLOR : isToday ? TODAY_BG_COLOR : undefined;
 	const mergedStyle = {
 		...style,
+		...(backgroundColor ? { backgroundColor } : {}),
 		...(showTodayBorder && isToday
 			? {
 					outline: `1px dotted ${TODAY_BORDER_COLOR}`,
@@ -40,11 +44,7 @@ export const DayColumnCell = ({
 	return (
 		<div
 			data-date-key={dateKey}
-			className={`bg-transparent ${
-				isToday ? 'bg-[color-mix(in srgb, var(--interactive-accent) 4%, transparent)]' : ''
-			} ${
-				isPressed ? 'bg-[color-mix(in srgb, var(--interactive-accent) 16%, transparent)]' : ''
-			} ${className}`}
+			className={className}
 			style={mergedStyle}
 			onClick={onClick}
 			onPointerDown={onPointerDown}

@@ -2,7 +2,7 @@ import {
 	draggableToLinks,
 	getObsidianDraggable,
 	type ObsidianDraggable,
-} from '../utils/obsidian-drag-links.ts';
+} from '../utils/card-dnd.ts';
 import { assert, test } from 'vitest';
 
 type LinkCall = {

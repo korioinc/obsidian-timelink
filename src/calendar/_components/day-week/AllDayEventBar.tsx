@@ -1,26 +1,21 @@
 import { canMoveEvent } from '../../../shared/event/event-sync';
 import { DEFAULT_EVENT_COLOR, normalizeEventColor } from '../../../shared/event/model-utils';
-import type { AllDayEventBarInteractionHandlers } from '../../all-day-interaction-types';
-import type { WeekMultiDayPlacement, WeekSingleDayPlacement } from '../../types';
+import type { AllDayEventBarInteractionHandlers, WeekEventPlacement } from '../../types';
 import { AllDayEventContent } from '../common/AllDayEventContent';
 
-type AllDayPlacement = WeekMultiDayPlacement | WeekSingleDayPlacement;
-
 type AllDayEventBarProps = AllDayEventBarInteractionHandlers & {
-	placement: AllDayPlacement;
+	placement: WeekEventPlacement;
 	draggingId: string | null;
+	allowResize?: boolean;
 	marginClassName?: string;
-	checkboxClassName?: string;
-	checkboxStyle?: Record<string, string | number>;
 };
 
-const shouldRenderContent = (placement: AllDayPlacement) => {
+const shouldRenderContent = (placement: WeekEventPlacement) => {
 	if (placement.spanInWeek <= 1) return true;
 	return placement.isSpanStart || placement.columnStart === 1;
 };
 
-const getEdgeRadiusClass = (placement: AllDayPlacement) => {
-	if (placement.spanInWeek <= 1) return 'rounded-md';
+const getEdgeRadiusClass = (placement: WeekEventPlacement) => {
 	const hasLeftEdge = placement.isSpanStart;
 	const hasRightEdge = placement.isSpanEnd;
 	if (hasLeftEdge && hasRightEdge) return 'rounded-md';
@@ -32,27 +27,31 @@ const getEdgeRadiusClass = (placement: AllDayPlacement) => {
 export const AllDayEventBar = ({
 	placement,
 	draggingId,
+	allowResize = true,
 	onDragStart,
 	onDragEnd,
 	onEventClick,
 	onResizeStart,
 	onToggleCompleted,
 	marginClassName = '',
-	checkboxClassName = 'm-0 h-[10px] w-[10px] -translate-y-[1px] cursor-pointer border-2 border-white bg-transparent p-0 accent-[var(--text-success)]',
-	checkboxStyle,
 }: AllDayEventBarProps) => {
 	const eventColor = normalizeEventColor(placement.segment.event.color) ?? DEFAULT_EVENT_COLOR;
 	const isSingleDay = placement.segment.span <= 1;
-	const showResizeHandle = isSingleDay || placement.isActualEnd;
+	const movable = canMoveEvent(placement.segment.event);
+	const showResizeHandle = allowResize && movable && placement.isActualEnd;
 	const edgeRadiusClass = getEdgeRadiusClass(placement);
 	const renderContent = shouldRenderContent(placement);
+	const opacityClassName =
+		draggingId === placement.segment.id
+			? 'opacity-0'
+			: placement.segment.event.completed
+				? 'opacity-60'
+				: '';
 
 	return (
 		<div
-			className={`group pointer-events-auto relative cursor-pointer truncate border border-[var(--interactive-accent)] bg-[var(--interactive-accent)] py-0.5 text-[11px] leading-tight font-semibold text-[color:var(--text-on-accent)] ${edgeRadiusClass} ${marginClassName} ${
-				draggingId === placement.segment.id ? 'opacity-0' : ''
-			} ${placement.segment.event.completed ? 'opacity-60' : ''}`}
-			draggable={canMoveEvent(placement.segment.event)}
+			className={`group pointer-events-auto relative cursor-pointer truncate border border-[var(--interactive-accent)] bg-[var(--interactive-accent)] py-0.5 text-[11px] leading-tight font-semibold text-[color:var(--text-on-accent)] ${edgeRadiusClass} ${marginClassName} ${opacityClassName}`}
+			draggable={movable}
 			onPointerDown={(event) => {
 				event.stopPropagation();
 			}}
@@ -73,21 +72,20 @@ export const AllDayEventBar = ({
 				<AllDayEventContent
 					segment={placement.segment}
 					onToggleCompleted={onToggleCompleted}
-					containerClassName="ml-1 inline-flex items-center gap-[1px]"
-					checkboxClassName={checkboxClassName}
-					checkboxStyle={checkboxStyle}
+					containerClassName="ml-1 inline-flex items-center gap-1"
 				/>
 			) : null}
 			{showResizeHandle ? (
 				<span
-					className={`pointer-events-auto absolute top-0 right-0 h-full cursor-col-resize opacity-0 ${
+					className={`pointer-events-auto absolute top-0 right-0 h-full cursor-col-resize touch-none opacity-0 ${
 						isSingleDay ? 'w-3' : 'w-2'
-					}`}
+					} pointer-coarse:w-4`}
 					title="Resize"
 					onPointerDown={(event) => {
+						if (event.isPrimary === false || event.button !== 0) return;
 						event.stopPropagation();
 						event.preventDefault();
-						onResizeStart(placement.segment);
+						onResizeStart(placement.segment, event.pointerId, event.currentTarget);
 					}}
 				/>
 			) : null}

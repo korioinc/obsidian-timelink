@@ -1,6 +1,5 @@
-import { isToday } from '../../../shared/event/model-utils';
-import type { AllDayEventInteractionHandlers } from '../../all-day-interaction-types';
-import type { EventSegment } from '../../types';
+import { isSameDay } from '../../../shared/event/model-utils';
+import type { AllDayEventInteractionHandlers, EventSegment } from '../../types';
 import { deriveAllDayLayoutMetrics } from '../../utils/all-day-layout';
 import { EVENT_ROW_GAP } from '../../utils/month-calendar-utils';
 import { AllDayEventBar } from './AllDayEventBar';
@@ -10,7 +9,6 @@ import { useMemo } from 'preact/hooks';
 type AllDayCellData = {
 	key: string;
 	date: Date;
-	inMonth: boolean;
 };
 
 type AllDayEventGridProps = AllDayEventInteractionHandlers & {
@@ -18,7 +16,8 @@ type AllDayEventGridProps = AllDayEventInteractionHandlers & {
 	columnCount: number;
 	weekStartIndex: number;
 	weekEndIndex: number;
-	eventRows: EventSegment[][];
+	eventSegments: EventSegment[];
+	now?: Date;
 	anchorDateKey: string | null;
 	isSelecting: boolean;
 	draggingId: string | null;
@@ -39,7 +38,8 @@ export const AllDayEventGrid = ({
 	columnCount,
 	weekStartIndex,
 	weekEndIndex,
-	eventRows,
+	eventSegments,
+	now,
 	anchorDateKey,
 	isSelecting,
 	draggingId,
@@ -53,18 +53,20 @@ export const AllDayEventGrid = ({
 	onResizeStart,
 	onToggleCompleted,
 }: AllDayEventGridProps) => {
+	const referenceNow = now ?? new Date();
 	const { layout, gridTemplateRows, totalHeight } = useMemo(
 		() =>
 			deriveAllDayLayoutMetrics({
-				eventRows,
+				eventSegments,
 				weekStartIndex,
 				weekEndIndex,
-				requestedCapacity: Math.max(1, eventRows.length),
+				requestedCapacity: Math.max(1, eventSegments.length),
 			}),
-		[eventRows, weekEndIndex, weekStartIndex],
+		[eventSegments, weekEndIndex, weekStartIndex],
 	);
 	const gridColumnsStyle = createAllDayGridColumnsStyle(columnCount);
 	const cellLayerStyle = createAllDayCellLayerStyle(columnCount);
+	const allowResize = columnCount > 1;
 
 	return (
 		<div
@@ -80,7 +82,7 @@ export const AllDayEventGrid = ({
 			>
 				{cells.map((cell) => {
 					const pressed = isSelecting && anchorDateKey === cell.key;
-					const today = isToday(cell.date);
+					const today = isSameDay(cell.date, referenceNow);
 					return (
 						<DayColumnCell
 							key={cell.key}
@@ -90,7 +92,7 @@ export const AllDayEventGrid = ({
 							showTodayBorder={showTodayBorder}
 							className="relative flex h-full min-h-0 flex-col overflow-hidden"
 							onClick={() => onDateClick(cell.key)}
-							onPointerDown={() => onSelectionStart(cell.key)}
+							onPointerDown={(event) => onSelectionStart(cell.key, event)}
 							onPointerEnter={() => onSelectionHover(cell.key)}
 						/>
 					);
@@ -110,6 +112,7 @@ export const AllDayEventGrid = ({
 							key={`multi-${placement.segment.id}-${placement.weekRow}-${placement.columnStart}`}
 							placement={placement}
 							draggingId={draggingId}
+							allowResize={allowResize}
 							onDragStart={onDragStart}
 							onDragEnd={onDragEnd}
 							onEventClick={onEventClick}
@@ -122,6 +125,7 @@ export const AllDayEventGrid = ({
 							key={`single-${placement.segment.id}-${placement.weekRow}-${placement.columnStart}`}
 							placement={placement}
 							draggingId={draggingId}
+							allowResize={allowResize}
 							onDragStart={onDragStart}
 							onDragEnd={onDragEnd}
 							onEventClick={onEventClick}

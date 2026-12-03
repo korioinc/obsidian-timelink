@@ -1,12 +1,20 @@
-import { resolveKanbanBoardCreation } from '../services/board-creation-policy.ts';
+import { resolveKanbanBoardCreation } from '../services/board-policy.ts';
 import { assert, test } from 'vitest';
 
-void test.each(['', '   ', '..', '../Escape', 'Nested/Board', 'Nested\\Board'])(
-	'board creation rejects an unsafe title: %j',
-	(title) => {
-		assert.throws(() => resolveKanbanBoardCreation(title, 'Boards', () => null));
-	},
-);
+void test.each([
+	'',
+	'   ',
+	'..',
+	'../Escape',
+	'Nested/Board',
+	'Nested\\Board',
+	'Trailing.',
+	'Board #1',
+	'Board ^ref',
+	'Board [1]',
+])('board creation rejects an unsafe title: %j', (title) => {
+	assert.throws(() => resolveKanbanBoardCreation(title, 'Boards', () => null));
+});
 
 void test('board creation normalizes the containing folder inside the vault', () => {
 	const resolution = resolveKanbanBoardCreation('  Roadmap  ', ' Projects//Current/ ', () => null);

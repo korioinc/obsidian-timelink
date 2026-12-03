@@ -95,11 +95,11 @@ void test('collectKanbanBoards filters by depth, resolves colors, and sorts dete
 	assert.strictEqual(items.length, 4);
 	assert.deepEqual(
 		items.map((item) => item.path),
-		['board-cached.md', 'folder/fallback.md', 'alpha.md', 'zeta.md'],
+		['alpha.md', 'board-cached.md', 'folder/fallback.md', 'zeta.md'],
 	);
-	assert.strictEqual(items[0]?.kanbanColor, '#1A2B3C');
-	assert.strictEqual(items[1]?.kanbanColor, '#AABBCC');
-	assert.strictEqual(items[2]?.kanbanColor, undefined);
+	assert.strictEqual(items[0]?.kanbanColor, undefined);
+	assert.strictEqual(items[1]?.kanbanColor, '#1A2B3C');
+	assert.strictEqual(items[2]?.kanbanColor, '#AABBCC');
 	assert.strictEqual(items[3]?.kanbanColor, undefined);
 	assert.strictEqual(cacheLookupCount, 6);
 });

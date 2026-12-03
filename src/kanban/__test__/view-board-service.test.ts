@@ -1,9 +1,9 @@
 import {
 	applyBoardColorChange,
 	applyBoardMutation,
+	type KanbanViewBoardServiceContext,
 	updateBoardSettings,
-} from '../services/view-board-service.ts';
-import type { KanbanViewBoardServiceContext } from '../services/view-service-context.ts';
+} from '../services/board-mutations.ts';
 import type { KanbanBoard } from '../types.ts';
 import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest';
 
@@ -16,30 +16,32 @@ const harness = vi.hoisted(() => ({
 	updates: [] as Array<{ path: string; key: string; color: string | undefined }>,
 }));
 
-vi.mock('../../shared/services/notice-service.ts', () => ({
-	createNotice: () => (message: string) => {
-		harness.notices.push(message);
-	},
-}));
+vi.mock('../services/card-link-resolver.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../services/card-link-resolver.ts')>();
+	return {
+		...actual,
+		collectLinkedEventFiles: () => new Set(harness.eventFiles),
+	};
+});
 
-vi.mock('../services/card-service.ts', () => ({
-	collectLinkedEventFiles: () => new Set(harness.eventFiles),
-}));
-
-vi.mock('../services/color-service.ts', () => ({
-	updateFrontmatterColor: (
-		_app: unknown,
-		file: FileLike,
-		key: string,
-		color: string | undefined,
-	) => {
-		harness.updates.push({ path: file.path, key, color });
-		if (harness.failedPaths.has(file.path)) {
-			return Promise.reject(new Error(`failed:${file.path}`));
-		}
-		return Promise.resolve();
-	},
-}));
+vi.mock('../services/board-settings.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('../services/board-settings.ts')>();
+	return {
+		...actual,
+		updateFrontmatterColor: (
+			_app: unknown,
+			file: FileLike,
+			key: string,
+			color: string | undefined,
+		) => {
+			harness.updates.push({ path: file.path, key, color });
+			if (harness.failedPaths.has(file.path)) {
+				return Promise.reject(new Error(`failed:${file.path}`));
+			}
+			return Promise.resolve();
+		},
+	};
+});
 
 beforeEach(() => {
 	harness.eventFiles.length = 0;
@@ -78,8 +80,9 @@ void test('applyBoardColorChange completes independent linked event updates and 
 		syncHeaderButtons: () => {
 			lifecycleCalls.push('syncHeaderButtons');
 		},
-		boardColorProperty: 'kanban-color',
-		cardEventProperty: 'timelink-event',
+		notice: (message: string) => {
+			harness.notices.push(message);
+		},
 	} as unknown as KanbanViewBoardServiceContext;
 
 	await expect(applyBoardColorChange(context, '#abc')).resolves.toBeUndefined();
@@ -196,4 +199,44 @@ void test('applyBoardMutation rejects a mutation when the board has no backing f
 	assert.strictEqual(persist.mock.calls.length, 0);
 	assert.strictEqual(vi.mocked(context.setBoard).mock.calls.length, 0);
 	assert.strictEqual(vi.mocked(context.render).mock.calls.length, 0);
+});
+
+void test('applyBoardColorChange aborts cleanly if active file switches during frontmatter sync', async () => {
+	const boardFileA: FileLike = { path: 'Boards/A.md', basename: 'A' };
+	const boardFileB: FileLike = { path: 'Boards/B.md', basename: 'B' };
+	harness.eventFiles.push({ path: 'Events/B.md', basename: 'B' });
+
+	let activeFile: FileLike = boardFileA;
+	let board: KanbanBoard | null = { settings: {}, lanes: [] };
+	let renderCalls = 0;
+
+	const context = {
+		app: {},
+		getFile: () => activeFile,
+		getBoard: () => board,
+		setBoard: (next: KanbanBoard | null) => {
+			board = next;
+		},
+		persist: () => Promise.resolve(),
+		syncDataFrontmatterColor: () => {
+			activeFile = boardFileB;
+			return Promise.resolve();
+		},
+		render: () => {
+			renderCalls += 1;
+		},
+		syncHeaderButtons: () => undefined,
+		notice: (message: string) => {
+			harness.notices.push(message);
+		},
+	} as unknown as KanbanViewBoardServiceContext;
+
+	await applyBoardColorChange(context, '#112233');
+
+	assert.strictEqual(board?.settings['kanban-color'], undefined);
+	assert.strictEqual(renderCalls, 0);
+	assert.deepEqual(
+		harness.updates.map(({ path }) => path),
+		['Boards/A.md'],
+	);
 });

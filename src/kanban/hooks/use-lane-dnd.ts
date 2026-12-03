@@ -1,12 +1,18 @@
-import { isActiveDropTarget, readOrderByDataAttr, restoreOrder } from '../utils/card-dnd';
-import { draggableToLinks, getObsidianDraggable } from '../utils/obsidian-drag-links';
+import {
+	draggableToLinks,
+	getObsidianDraggable,
+	isActiveDropTarget,
+	readOrderByDataAttr,
+	restoreOrder,
+} from '../utils/card-dnd';
 import { combine } from '@atlaskit/pragmatic-drag-and-drop/combine';
 import {
 	draggable,
 	dropTargetForElements,
 } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
+import { preventUnhandled } from '@atlaskit/pragmatic-drag-and-drop/prevent-unhandled';
 import type { App } from 'obsidian';
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 
 type ElementRef<T extends HTMLElement> = {
 	current: T | null;
@@ -15,10 +21,15 @@ type ElementRef<T extends HTMLElement> = {
 type LaneDragData = {
 	type: 'lane';
 	laneId: string;
+	sourceBoardPath: string;
 };
 
 function isLaneDragData(data: Record<string, unknown>): data is LaneDragData {
-	return data.type === 'lane' && typeof data.laneId === 'string';
+	return (
+		data.type === 'lane' &&
+		typeof data.laneId === 'string' &&
+		typeof data.sourceBoardPath === 'string'
+	);
 }
 
 type UseLaneDndOptions = {
@@ -26,20 +37,42 @@ type UseLaneDndOptions = {
 	laneRef: ElementRef<HTMLDivElement>;
 	dragHandleRef: ElementRef<HTMLDivElement>;
 	laneId: string;
+	sourcePath: string;
 	isInteractionLocked: boolean;
 	isListView: boolean;
 	onReorderLanes: (order: string[]) => Promise<void>;
 };
+
+let preventUnhandledRefs = 0;
+function acquirePreventUnhandled(): () => void {
+	if (preventUnhandledRefs === 0) {
+		preventUnhandled.start();
+	}
+	preventUnhandledRefs += 1;
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		preventUnhandledRefs = Math.max(0, preventUnhandledRefs - 1);
+		if (preventUnhandledRefs === 0) {
+			preventUnhandled.stop();
+		}
+	};
+}
 
 export function useLaneDnd({
 	wrapperRef,
 	laneRef,
 	dragHandleRef,
 	laneId,
+	sourcePath,
 	isInteractionLocked,
 	isListView,
 	onReorderLanes,
 }: UseLaneDndOptions): void {
+	const onReorderLanesRef = useRef(onReorderLanes);
+	onReorderLanesRef.current = onReorderLanes;
+
 	useEffect(() => {
 		const wrapper = wrapperRef.current;
 		const laneEl = laneRef.current;
@@ -47,19 +80,32 @@ export function useLaneDnd({
 		if (!wrapper || !laneEl || !handleEl) return;
 
 		let laneOrder: string[] | null = null;
-		return combine(
+		let stopPreventUnhandled: (() => void) | null = null;
+
+		const cleanup = combine(
 			draggable({
 				element: laneEl,
 				dragHandle: handleEl,
 				canDrag: ({ input }) => input.button === 0 && !isInteractionLocked,
-				getInitialData: () => ({ type: 'lane', laneId }),
+				getInitialData: (): LaneDragData => ({
+					type: 'lane',
+					laneId,
+					sourceBoardPath: sourcePath,
+				}),
 				onDragStart: () => {
 					laneEl.classList.add('opacity-40');
 					laneOrder = readOrderByDataAttr(wrapper, 'laneId');
+					stopPreventUnhandled?.();
+					stopPreventUnhandled = acquirePreventUnhandled();
 				},
 				onDrop: ({ location }) => {
 					laneEl.classList.remove('opacity-40');
-					if (location.current.dropTargets.length === 0 && laneOrder) {
+					stopPreventUnhandled?.();
+					stopPreventUnhandled = null;
+					const droppedInsideBoard = location.current.dropTargets.some((target) =>
+						wrapper.contains(target.element),
+					);
+					if (!droppedInsideBoard && laneOrder) {
 						restoreOrder(wrapper, laneOrder, 'data-lane-id');
 					}
 					laneOrder = null;
@@ -67,13 +113,14 @@ export function useLaneDnd({
 			}),
 			dropTargetForElements({
 				element: laneEl,
-				canDrop: ({ source }) => isLaneDragData(source.data),
+				canDrop: ({ source }) =>
+					isLaneDragData(source.data) && source.data.sourceBoardPath === sourcePath,
 				onDrag: ({ source, location }) => {
-					if (!isLaneDragData(source.data)) return;
+					if (!isLaneDragData(source.data) || source.data.sourceBoardPath !== sourcePath) return;
 					if (!isActiveDropTarget(laneEl, location.current.dropTargets)) return;
 					const input = location.current.input;
 					const draggedEl = source.element;
-					if (!draggedEl || draggedEl === laneEl) return;
+					if (!draggedEl || draggedEl === laneEl || !wrapper.contains(draggedEl)) return;
 					const rect = laneEl.getBoundingClientRect();
 					const insertBefore = isListView
 						? input.clientY < rect.top + rect.height / 2
@@ -84,14 +131,21 @@ export function useLaneDnd({
 					wrapper.insertBefore(draggedEl, insertBefore ? laneEl : laneEl.nextSibling);
 				},
 				onDrop: ({ source, location }) => {
-					if (!isLaneDragData(source.data)) return;
+					if (!isLaneDragData(source.data) || source.data.sourceBoardPath !== sourcePath) return;
 					if (!isActiveDropTarget(laneEl, location.current.dropTargets)) return;
 					const order = readOrderByDataAttr(wrapper, 'laneId');
-					void onReorderLanes(order);
+					void onReorderLanesRef.current(order);
 				},
 			}),
 		);
-	}, [dragHandleRef, isInteractionLocked, isListView, laneId, laneRef, onReorderLanes, wrapperRef]);
+
+		return () => {
+			laneEl.classList.remove('opacity-40');
+			stopPreventUnhandled?.();
+			stopPreventUnhandled = null;
+			cleanup();
+		};
+	}, [dragHandleRef, isInteractionLocked, isListView, laneId, laneRef, sourcePath, wrapperRef]);
 }
 
 type UseObsidianLinkDropOptions = {
@@ -99,7 +153,6 @@ type UseObsidianLinkDropOptions = {
 	sourcePath: string;
 	laneId: string;
 	laneRef: ElementRef<HTMLDivElement>;
-	listRef: ElementRef<HTMLUListElement>;
 	isInteractionLocked: boolean;
 	onAddCard: (laneId: string, title: string) => Promise<void>;
 };
@@ -114,8 +167,7 @@ const resolveDroppedObsidianLinks = ({
 	if (isInteractionLocked) return null;
 	const draggable = getObsidianDraggable(app);
 	const links = draggableToLinks(app, sourcePath, draggable);
-	if (links.length === 0) return null;
-	return links;
+	return links.length > 0 ? links : null;
 };
 
 export function useObsidianLinkDrop({
@@ -123,16 +175,16 @@ export function useObsidianLinkDrop({
 	sourcePath,
 	laneId,
 	laneRef,
-	listRef,
 	isInteractionLocked,
 	onAddCard,
 }: UseObsidianLinkDropOptions): void {
+	const onAddCardRef = useRef(onAddCard);
+	onAddCardRef.current = onAddCard;
+
 	useEffect(() => {
-		const listEl = listRef.current;
 		const laneEl = laneRef.current;
 		if (!laneEl) return;
 
-		const dropTarget: HTMLElement = listEl ?? laneEl;
 		const handleDragOver = (event: DragEvent) => {
 			const links = resolveDroppedObsidianLinks({ app, sourcePath, isInteractionLocked });
 			if (!links) return;
@@ -146,16 +198,23 @@ export function useObsidianLinkDrop({
 			const links = resolveDroppedObsidianLinks({ app, sourcePath, isInteractionLocked });
 			if (!links) return;
 			event.preventDefault();
-			links.forEach((link) => {
-				void onAddCard(laneId, link).catch(() => undefined);
-			});
+			event.stopPropagation();
+			void (async () => {
+				for (const link of links) {
+					try {
+						await onAddCardRef.current(laneId, link);
+					} catch {
+						// Errors are surfaced by onAddCard.
+					}
+				}
+			})();
 		};
 
-		dropTarget.addEventListener('dragover', handleDragOver);
-		dropTarget.addEventListener('drop', handleDrop);
+		laneEl.addEventListener('dragover', handleDragOver);
+		laneEl.addEventListener('drop', handleDrop);
 		return () => {
-			dropTarget.removeEventListener('dragover', handleDragOver);
-			dropTarget.removeEventListener('drop', handleDrop);
+			laneEl.removeEventListener('dragover', handleDragOver);
+			laneEl.removeEventListener('drop', handleDrop);
 		};
-	}, [app, isInteractionLocked, laneId, laneRef, listRef, onAddCard, sourcePath]);
+	}, [app, isInteractionLocked, laneId, laneRef, sourcePath]);
 }

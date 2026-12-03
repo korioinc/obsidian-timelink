@@ -1,15 +1,16 @@
 import { isDateKeyInRange, resolveNormalizedEventDateRange } from '../../shared/event/date-range';
 import { buildLocatedEventEntries } from '../../shared/event/located-event-entries';
-import { formatDateKey, isToday, toMinutes } from '../../shared/event/model-utils';
+import { formatDateKey, isSameDay, isTimedEvent, toMinutes } from '../../shared/event/model-utils';
 import type { EditableEventResponse, EventSegment } from '../../shared/event/types';
-import { deriveNowTop } from '../../shared/time-grid/now-indicator';
-import { buildTimedDayEntries } from '../../shared/time-grid/timed-events-grid';
+import {
+	buildTimedDayEntries,
+	deriveNowIndicatorState,
+} from '../../shared/time-grid/timed-events-grid';
 import type {
 	BuildTimelineTimedVisualModelParams,
 	TimelineDayModel,
 	TimelineTimedVisualModel,
 } from '../types';
-import { collectUnscheduledTasksForDay } from '../utils/unscheduled-tasks';
 
 const buildTimelineEventSegmentsWithLocations = (
 	events: EditableEventResponse[],
@@ -46,8 +47,8 @@ const buildTimelineEventSegmentsWithLocations = (
 	return segments;
 };
 
-export const buildTimelineHeaderTitle = (date: Date): string =>
-	`${isToday(date) ? '🟢 ' : ''}${formatDateKey(date)}`;
+export const buildTimelineHeaderTitle = (date: Date, now = new Date()): string =>
+	`${isSameDay(date, now) ? '🟢 ' : ''}${formatDateKey(date)}`;
 
 export const buildTimelineDayModel = (
 	events: EditableEventResponse[],
@@ -55,11 +56,10 @@ export const buildTimelineDayModel = (
 ): TimelineDayModel => {
 	const dayCell = {
 		date: new Date(currentDate.getFullYear(), currentDate.getMonth(), currentDate.getDate()),
-		inMonth: true as const,
 	};
 	const dayKey = formatDateKey(dayCell.date);
 	const eventSegments = buildTimelineEventSegmentsWithLocations(events, dayKey);
-	const unscheduledTasks = collectUnscheduledTasksForDay(eventSegments, dayKey);
+	const unscheduledTasks = eventSegments.filter((segment) => !isTimedEvent(segment.event));
 
 	return {
 		dayCell,
@@ -75,8 +75,6 @@ export const buildTimelineTimedVisualModel = ({
 	dayDate,
 	timedResizing,
 	timedResizeRange,
-	timedDragging,
-	timedDragRange,
 	now,
 	slotMinutes,
 	slotHeight,
@@ -87,11 +85,13 @@ export const buildTimelineTimedVisualModel = ({
 		dayOffset: 0,
 		timedResizing,
 		timedResizeRange,
-		timedDragging,
-		timedDragRange,
 	});
-	const showNowIndicator = isToday(dayDate);
-	const nowTop = deriveNowTop(now, slotMinutes, slotHeight);
+	const { showNowIndicator, nowTop } = deriveNowIndicatorState({
+		dates: [dayDate],
+		now,
+		slotMinutes,
+		slotHeight,
+	});
 
 	return {
 		timedEventsForDay,

@@ -1,4 +1,3 @@
-import type { KanbanListItem } from '../kanban-list/types';
 import type { App } from 'obsidian';
 
 export type GanttScheduleRow = {
@@ -9,7 +8,10 @@ export type GanttScheduleRow = {
 	color: string;
 };
 
-export type GanttBoardSchedule = Pick<KanbanListItem, 'path' | 'basename' | 'kanbanColor'> & {
+export type GanttBoardSchedule = {
+	path: string;
+	basename: string;
+	kanbanColor?: string;
 	rows: GanttScheduleRow[];
 	dependencyPaths: string[];
 };
@@ -56,8 +58,6 @@ export type GanttCalendarDirectorySource = {
 
 export type GanttPluginContext = {
 	app: App;
-	calendar: {
-		getCalendar: () => GanttCalendarDirectorySource;
-	};
+	calendar: GanttCalendarDirectorySource;
 	openKanbanBoard: (boardPath: string) => Promise<void>;
 };

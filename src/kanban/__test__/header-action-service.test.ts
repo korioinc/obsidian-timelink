@@ -1,4 +1,4 @@
-import { isVisibilitySettingEnabled } from '../services/header-visibility-utils.ts';
+import { isVisibilitySettingEnabled } from '../services/board-settings.ts';
 import { assert, test } from 'vitest';
 
 void test('isVisibilitySettingEnabled uses defaults when settings are undefined', () => {

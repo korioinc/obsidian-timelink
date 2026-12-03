@@ -1,5 +1,49 @@
-import { TimeGridRangeOverlay } from './TimeGridRangeOverlay';
-import type { TimeGridOverlaySegment } from './types';
+import { DEFAULT_EVENT_COLOR } from '../event/model-utils';
+import type { TimeGridOverlaySegment } from './overlay-model';
+
+type TimeGridRangeOverlayProps = {
+	segments: TimeGridOverlaySegment[];
+	columnCount: number;
+	slotMinutes: number;
+	slotHeight: number;
+	borderColor: string;
+	backgroundColor: string;
+	keyPrefix: string;
+};
+
+const TimeGridRangeOverlay = ({
+	segments,
+	columnCount,
+	slotMinutes,
+	slotHeight,
+	borderColor,
+	backgroundColor,
+	keyPrefix,
+}: TimeGridRangeOverlayProps) => {
+	if (segments.length === 0) return null;
+	const columnWidth = 100 / Math.max(1, columnCount);
+	return (
+		<div className="pointer-events-none absolute inset-0 z-10">
+			{segments.map((segment) => {
+				const heightMinutes = Math.max(0, segment.endMinutes - segment.startMinutes);
+				return (
+					<div
+						key={`${keyPrefix}-${segment.columnIndex}`}
+						className="absolute rounded-sm border"
+						style={{
+							top: `${(segment.startMinutes / slotMinutes) * slotHeight}px`,
+							height: `${(heightMinutes / slotMinutes) * slotHeight}px`,
+							left: `calc(${columnWidth * segment.columnIndex}% + 2px)`,
+							width: `calc(${columnWidth}% - 4px)`,
+							borderColor,
+							backgroundColor,
+						}}
+					/>
+				);
+			})}
+		</div>
+	);
+};
 
 type TimeGridOverlayLayersProps = {
 	selectionSegments: TimeGridOverlaySegment[];
@@ -7,7 +51,6 @@ type TimeGridOverlayLayersProps = {
 	columnCount: number;
 	slotMinutes: number;
 	slotHeight: number;
-	resizeColor: string;
 	dragColor: string;
 	showNowIndicator: boolean;
 	nowTop: number;
@@ -21,7 +64,6 @@ export const TimeGridOverlayLayers = ({
 	columnCount,
 	slotMinutes,
 	slotHeight,
-	resizeColor,
 	dragColor,
 	showNowIndicator,
 	nowTop,
@@ -34,8 +76,8 @@ export const TimeGridOverlayLayers = ({
 			columnCount={columnCount}
 			slotMinutes={slotMinutes}
 			slotHeight={slotHeight}
-			borderColor={`color-mix(in srgb, ${resizeColor} 38%, transparent)`}
-			backgroundColor={`color-mix(in srgb, ${resizeColor} 10%, transparent)`}
+			borderColor={`color-mix(in srgb, ${DEFAULT_EVENT_COLOR} 38%, transparent)`}
+			backgroundColor={`color-mix(in srgb, ${DEFAULT_EVENT_COLOR} 10%, transparent)`}
 			keyPrefix="selection"
 		/>
 		<TimeGridRangeOverlay

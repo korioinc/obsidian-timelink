@@ -53,27 +53,31 @@ export const useDebouncedReload = (
 	}, []);
 
 	const run = useCallback((): Promise<void> => {
+		if (disposedRef.current) return Promise.resolve();
+		cancel();
 		onRequestRef.current?.();
 		return enqueue();
-	}, [enqueue]);
+	}, [cancel, enqueue]);
 
 	const schedule = useCallback(() => {
+		if (disposedRef.current) return;
 		cancel();
 		onRequestRef.current?.();
 		timerRef.current = window.setTimeout(() => {
 			timerRef.current = null;
+			if (disposedRef.current) return;
 			void enqueue().catch((error: unknown) => onScheduledErrorRef.current(error));
 		}, delayMs);
 	}, [cancel, delayMs, enqueue]);
 
-	useEffect(
-		() => () => {
+	useEffect(() => {
+		disposedRef.current = false;
+		return () => {
 			disposedRef.current = true;
 			pendingRef.current = false;
 			cancel();
-		},
-		[cancel],
-	);
+		};
+	}, [cancel]);
 
 	return { run, schedule, cancel };
 };

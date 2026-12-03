@@ -1,16 +1,13 @@
-import { buildKanbanRootActionHandlers } from '../services/view-action-service.ts';
-import type { KanbanViewServiceContext } from '../services/view-service-context.ts';
+import {
+	applyBoardMutation as runBoardMutation,
+	type KanbanViewServiceContext,
+} from '../services/board-mutations.ts';
+import { buildKanbanRootActionHandlers } from '../services/root-actions.ts';
 import type { KanbanBoard, KanbanRootActionHandlers } from '../types.ts';
 import { afterEach, assert, beforeEach, expect, test, vi } from 'vitest';
 
 const harness = vi.hoisted(() => ({
 	notices: [] as string[],
-}));
-
-vi.mock('../../shared/services/notice-service.ts', () => ({
-	createNotice: () => (message: string) => {
-		harness.notices.push(message);
-	},
 }));
 
 const createBoard = (): KanbanBoard => ({
@@ -50,9 +47,9 @@ const createContext = (
 		getTodayDateKey: () => '2026-07-11',
 		applyBoardMutation,
 		removeCardFromSourceBoard,
-		boardColorProperty: 'kanban-color',
-		cardEventProperty: 'timelink-event',
-		eventCardProperty: 'timelink-card',
+		notice: (message) => {
+			harness.notices.push(message);
+		},
 	};
 };
 
@@ -203,4 +200,75 @@ void test('copy link reports success only after the clipboard write completes', 
 
 	finishWrite();
 	await vi.waitFor(() => assert.deepEqual(harness.notices, ['Card link copied to clipboard.']));
+});
+
+void test('cross-board move preserves checked state on inserted card and passes payload to source removal', async () => {
+	let updatedBoard: KanbanBoard = createBoard();
+	let mutated = false;
+	const removeSource = vi.fn(() => Promise.resolve(true));
+	const context = createContext((mutate) => {
+		updatedBoard = mutate(createBoard());
+		mutated = true;
+		return Promise.resolve(true);
+	}, removeSource);
+	const handlers = buildKanbanRootActionHandlers(context, vi.fn());
+	const payload = {
+		sourceBoardPath: 'Boards/Source.md',
+		cardId: 'card-99',
+		fromLaneId: 'source-lane',
+		fromLaneTitle: 'Done',
+		fromIndex: 1,
+		title: 'Completed cross-board task',
+		blockId: 'blk9',
+		checked: true,
+	};
+
+	await handlers.onMoveCardFromOtherBoard(payload, 'lane-1', 0);
+
+	assert.strictEqual(mutated, true);
+	assert.strictEqual(updatedBoard.lanes[0]?.cards[0]?.checked, true);
+	assert.strictEqual(updatedBoard.lanes[0]?.cards[0]?.title, 'Completed cross-board task');
+	assert.strictEqual(updatedBoard.lanes[0]?.cards[0]?.blockId, 'blk9');
+	assert.deepEqual(removeSource.mock.calls[0], [payload]);
+});
+
+void test('cross-board move preserves source card when target lane disappears before queued insertCardAt executes', async () => {
+	let currentBoard: KanbanBoard = createBoard();
+	let persistCalls = 0;
+	const removeSource = vi.fn(() => Promise.resolve(true));
+	const context: KanbanViewServiceContext = {
+		...createContext(() => Promise.resolve(false), removeSource),
+		getBoard: () => currentBoard,
+		setBoard: (nextBoard) => {
+			if (nextBoard) currentBoard = nextBoard;
+		},
+		persist: () => {
+			persistCalls += 1;
+			return Promise.resolve();
+		},
+		applyBoardMutation: (mutate) => {
+			// Simulate the target lane disappearing or being re-parsed before the queued mutation runs.
+			currentBoard = { settings: {}, lanes: [] };
+			return runBoardMutation(context, mutate);
+		},
+	};
+	const handlers = buildKanbanRootActionHandlers(context, vi.fn());
+
+	await expect(
+		handlers.onMoveCardFromOtherBoard(
+			{
+				sourceBoardPath: 'Boards/Source.md',
+				cardId: 'source-card',
+				fromLaneId: 'source-lane',
+				fromIndex: 0,
+				title: 'Moved card',
+			},
+			'lane-1',
+			0,
+		),
+	).resolves.toBeUndefined();
+
+	assert.strictEqual(persistCalls, 0);
+	assert.strictEqual(removeSource.mock.calls.length, 0);
+	assert.deepEqual(harness.notices, ['Failed to move card.']);
 });

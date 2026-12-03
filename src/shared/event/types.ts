@@ -1,3 +1,5 @@
+import type { App } from 'obsidian';
+
 export type EventLocation = {
 	file: { path: string };
 	lineNumber: number | undefined;
@@ -5,6 +7,8 @@ export type EventLocation = {
 
 export type DeleteEventOptions = {
 	deleteLinkedNote?: boolean;
+	skipLinkedCardCleanup?: boolean;
+	onLinkedCardCleanupError?: (error: unknown) => void;
 };
 
 export type DeleteEventConfirmationResult = {
@@ -21,12 +25,7 @@ export type CalendarEvent = {
 	endDate?: string | null;
 	completed?: boolean;
 	creator?: 'kanban' | 'calendar' | 'timeline';
-	daysOfWeek?: Array<'U' | 'M' | 'T' | 'W' | 'R' | 'F' | 'S'>;
-	startRecur?: string;
-	endRecur?: string;
 	startDate?: string;
-	rrule?: string;
-	skipDates?: string[];
 	startTime?: string;
 	endTime?: string | null;
 	taskEvent?: boolean;
@@ -40,6 +39,8 @@ export type EventSegment = {
 	location: EventLocation;
 	start: string;
 	end: string;
+	actualStart?: string;
+	actualEnd?: string;
 	span: number;
 	startIndex: number;
 	endIndex: number;
@@ -96,4 +97,24 @@ export type TimeSelectionRange = {
 	endDateKey: string;
 	startMinutes: number;
 	endMinutes: number;
+};
+
+export type EventDayViewProps = {
+	app: App;
+	events: EditableEventResponse[];
+	onOpenNote: (path: string) => void;
+	onSaveEvent: (
+		next: EditableEventResponse,
+		previous: EditableEventResponse,
+	) => Promise<boolean | void> | boolean | void;
+	onDeleteEvent: (
+		event: EditableEventResponse,
+		options?: DeleteEventOptions,
+	) => Promise<boolean | void> | boolean | void;
+	onMoveEvent: (
+		next: EditableEventResponse,
+		previous: EditableEventResponse,
+	) => Promise<boolean | void> | boolean | void;
+	onCreateEvent: (event: CalendarEvent) => Promise<boolean | void> | boolean | void;
+	now?: Date;
 };

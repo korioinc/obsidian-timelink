@@ -1,4 +1,4 @@
-import { collectGanttBoardSchedules } from '../../services/model-service.ts';
+import { collectGanttBoardSchedules } from '../../services/collector-service.ts';
 import { assert, test, vi } from 'vitest';
 
 type MockFile = {

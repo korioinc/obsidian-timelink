@@ -1,5 +1,6 @@
 import { DEFAULT_EVENT_COLOR, normalizeEventColor } from '../../shared/event/model-utils';
 import type { EventSegment } from '../../shared/event/types';
+import { isInputEventTarget } from '../../shared/time-grid/TimedEventCard';
 import type { JSX } from 'preact';
 
 type TimelineUnscheduledTasksProps = {
@@ -40,7 +41,7 @@ export const TimelineUnscheduledTasks = ({
 				</div>
 			</div>
 			{isOpen ? (
-				<div className="flex flex-col gap-1 px-0 pb-2">
+				<div className="flex max-h-[40vh] flex-col gap-1 overflow-y-auto px-0 pb-2">
 					{count === 0 ? (
 						<div className="text-[11px] text-[color:var(--text-muted)]">No unscheduled tasks.</div>
 					) : (
@@ -59,7 +60,7 @@ export const TimelineUnscheduledTasks = ({
 									}}
 									onClick={(event) => {
 										event.stopPropagation();
-										if (event.target instanceof HTMLInputElement) {
+										if (isInputEventTarget(event.target)) {
 											return;
 										}
 										onEventClick(segment);
@@ -71,6 +72,9 @@ export const TimelineUnscheduledTasks = ({
 										backgroundColor: eventColor,
 									}}
 									onKeyDown={(event) => {
+										if (isInputEventTarget(event.target)) {
+											return;
+										}
 										if (event.key === 'Enter' || event.key === ' ') {
 											event.preventDefault();
 											onEventClick(segment);
@@ -82,9 +86,10 @@ export const TimelineUnscheduledTasks = ({
 											type="checkbox"
 											checked={Boolean(segment.event.completed)}
 											title={segment.event.completed ? 'Mark incomplete' : 'Mark complete'}
-											className="m-0 h-[10px] w-[10px] cursor-pointer border-2 border-white bg-transparent p-0 accent-[var(--text-success)]"
+											className="timelink-task-checkbox timelink-task-checkbox--unscheduled shrink-0 cursor-pointer accent-[var(--text-success)]"
 											onPointerDown={(event) => event.stopPropagation()}
 											onClick={(event) => event.stopPropagation()}
+											onKeyDown={(event) => event.stopPropagation()}
 											onChange={(event) => {
 												event.stopPropagation();
 												onToggleCompleted(segment);

@@ -1,7 +1,7 @@
 import {
 	CARD_TITLE_LINK_CLICK_SUPPRESSION_MS,
 	createCardTitleLinkClickGuard,
-} from '../utils/card-title-link-click-guard.ts';
+} from '../_components/CardTitleRenderer.tsx';
 import { assert, test } from 'vitest';
 
 void test('card title link clicks stay suppressed for a short window after drag', () => {

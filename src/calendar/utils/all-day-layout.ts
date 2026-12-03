@@ -5,7 +5,7 @@ import { getWeekEventLayout } from './week-event-layout';
 const DAY_EVENT_TOP_PADDING = 4;
 
 type DeriveAllDayLayoutMetricsParams = {
-	eventRows: EventSegment[][];
+	eventSegments: EventSegment[];
 	weekStartIndex: number;
 	weekEndIndex: number;
 	requestedCapacity: number;
@@ -13,14 +13,14 @@ type DeriveAllDayLayoutMetricsParams = {
 };
 
 export const deriveAllDayLayoutMetrics = ({
-	eventRows,
+	eventSegments,
 	weekStartIndex,
 	weekEndIndex,
 	requestedCapacity,
 	minimumRowCount = 1,
 }: DeriveAllDayLayoutMetricsParams) => {
 	const layout = getWeekEventLayout(
-		eventRows,
+		eventSegments,
 		weekStartIndex,
 		weekEndIndex,
 		Math.max(1, requestedCapacity),

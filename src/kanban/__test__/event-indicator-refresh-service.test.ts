@@ -1,7 +1,7 @@
 import {
 	registerKanbanCardEventIndicatorRefresh,
 	shouldRefreshCardEventIndicators,
-} from '../services/event-indicator-refresh-service.ts';
+} from '../services/card-link-resolver.ts';
 import { assert, test } from 'vitest';
 
 type MetadataEventName = 'changed' | 'deleted';

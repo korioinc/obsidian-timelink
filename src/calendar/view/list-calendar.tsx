@@ -1,10 +1,11 @@
-import { useSyncedCurrentDate } from '../../shared/hooks/use-date-sync';
 import { useEventInteractionHandlers } from '../../shared/hooks/use-event-interaction-handlers';
 import { ListEventRow } from '../_components/list/ListEventRow';
+import { useCalendarModalState } from '../hooks/use-calendar-interaction-handlers';
+import { useSyncedCurrentDate } from '../hooks/use-date-sync';
 import { useListSections } from '../hooks/use-list-sections';
-import type { CalendarViewProps, CreateEventState, EventModalState } from '../types';
+import type { CalendarViewProps } from '../types';
 import type { JSX } from 'preact';
-import { useCallback, useRef, useState } from 'preact/hooks';
+import { useCallback, useRef } from 'preact/hooks';
 
 const formatDayLabel = (date: Date) => date.toLocaleDateString(undefined, { weekday: 'long' });
 
@@ -25,8 +26,7 @@ export const ListCalendar = ({
 	onCreateEvent,
 }: CalendarViewProps): JSX.Element => {
 	const { currentDate } = useSyncedCurrentDate(initialDate);
-	const [modal, setModal] = useState<EventModalState | null>(null);
-	const [createModal, setCreateModal] = useState<CreateEventState | null>(null);
+	const { modal, setModal, createModal, setCreateModal } = useCalendarModalState();
 	const isResizingRef = useRef(false);
 	const sections = useListSections(events, currentDate);
 
@@ -47,7 +47,7 @@ export const ListCalendar = ({
 	});
 
 	return (
-		<div className="flex h-full w-full flex-col overflow-x-hidden">
+		<div className="flex min-h-0 w-full flex-1 flex-col overflow-x-hidden">
 			<div className="relative min-h-0 flex-1 [scrollbar-width:none] overflow-x-hidden overflow-y-auto outline outline-1 outline-offset-[-1px] outline-[color:var(--background-modifier-border)] [-ms-overflow-style:none] [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent">
 				{sections.map((section) => (
 					<div key={section.key} className="border-b border-[var(--background-modifier-border)]">
@@ -72,11 +72,13 @@ export const ListCalendar = ({
 									onToggleCompleted={handleToggleCompleted}
 								/>
 							))}
-							{section.timed.map((segment, index) => (
+							{section.timed.map(({ segment, startMinutes, endMinutes }, index) => (
 								<ListEventRow
 									key={`timed-${segment.id}-${index}`}
 									segment={segment}
 									kind="timed"
+									startMinutes={startMinutes}
+									endMinutes={endMinutes}
 									onClick={handleEventClick}
 									onToggleCompleted={handleToggleCompleted}
 								/>

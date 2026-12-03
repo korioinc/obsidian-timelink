@@ -2,7 +2,10 @@ import {
 	createAllDayEventSegment as createSegment,
 	createTimedEventSegment,
 } from '../../../shared/__test__/helpers/event-factories.ts';
-import { deriveDragAndResizeState } from '../../services/interaction/derivers.ts';
+import {
+	deriveDragAndResizeState,
+	getShiftedDateRange,
+} from '../../services/interaction/derivers.ts';
 import { assert, test } from 'vitest';
 
 const indexByDateKey = new Map([
@@ -77,4 +80,24 @@ void test('deriveDragAndResizeState returns null hover index when date key is no
 	const state = deriveDragAndResizeState(dragging, '2026-04-01', null, null, indexByDateKey);
 
 	assert.strictEqual(state.dragHoverIndex, null);
+});
+
+void test('deriveDragAndResizeState clamps overnight timed resize preview end to next day', () => {
+	const resizing = createTimedEventSegment(
+		{
+			date: '2026-06-12',
+			startTime: '22:00',
+			endDate: '2026-06-13',
+			endTime: '01:00',
+		},
+		{ start: '2026-06-12', end: '2026-06-13', span: 2 },
+	);
+	const state = deriveDragAndResizeState(null, null, resizing, '2026-06-12', indexByDateKey);
+
+	assert.deepEqual(state.resizeRange, { start: '2026-06-12', end: '2026-06-13' });
+});
+
+void test('getShiftedDateRange keeps span while moving to target start key', () => {
+	const shifted = getShiftedDateRange('2026-03-03', '2026-03-05', '2026-03-10');
+	assert.deepEqual(shifted, { start: '2026-03-10', end: '2026-03-12' });
 });

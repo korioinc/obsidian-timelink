@@ -1,6 +1,8 @@
 import type { EventSegment } from '../../../shared/event/types';
-import { buildDefaultResizeCommitEntries } from '../../../shared/hooks/use-timed-grid-event-interactions.ts';
-import { hasTimelineResizeChange } from '../../hooks/use-timeline-timed-interactions.ts';
+import {
+	buildDefaultResizeCommitEntries,
+	hasTimedEventScheduleChanged,
+} from '../../../shared/time-grid/timed-event-mutations.ts';
 import { assert, test } from 'vitest';
 
 const createSegment = (overrides: Partial<EventSegment['event']> = {}): EventSegment => ({
@@ -26,7 +28,7 @@ const createSegment = (overrides: Partial<EventSegment['event']> = {}): EventSeg
 	endIndex: 0,
 });
 
-void test('buildTimelineResizeCommitEntries builds previous/next pair from resize hover', () => {
+void test('buildDefaultResizeCommitEntries builds previous/next pair from resize hover', () => {
 	const segment = createSegment();
 	const entries = buildDefaultResizeCommitEntries(segment, '2026-03-02', 11 * 60);
 
@@ -35,16 +37,16 @@ void test('buildTimelineResizeCommitEntries builds previous/next pair from resiz
 	assert.strictEqual(entries.next[1], entries.previous[1]);
 });
 
-void test('hasTimelineResizeChange returns false when resize does not change final event', () => {
+void test('hasTimedEventScheduleChanged returns false when resize does not change final event', () => {
 	const segment = createSegment();
 	const entries = buildDefaultResizeCommitEntries(segment, '2026-03-02', 10 * 60);
 
-	assert.strictEqual(hasTimelineResizeChange(entries.next, entries.previous), false);
+	assert.strictEqual(hasTimedEventScheduleChanged(entries.next[0], entries.previous[0]), false);
 });
 
-void test('hasTimelineResizeChange returns true when resize changes end date or time', () => {
+void test('hasTimedEventScheduleChanged returns true when resize changes end date or time', () => {
 	const segment = createSegment();
 	const entries = buildDefaultResizeCommitEntries(segment, '2026-03-03', 30);
 
-	assert.strictEqual(hasTimelineResizeChange(entries.next, entries.previous), true);
+	assert.strictEqual(hasTimedEventScheduleChanged(entries.next[0], entries.previous[0]), true);
 });

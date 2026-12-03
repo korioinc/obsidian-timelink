@@ -1,8 +1,8 @@
+import { resolveGridOverlayState } from '../../../shared/time-grid/overlay-model.ts';
 import {
-	buildSingleColumnTimedDragAnchor,
-	buildSingleColumnTimedEventRenderModel,
-	resolveSingleColumnOverlayState,
-} from '../../../shared/event/timed-visual-model.ts';
+	buildTimedDragAnchor,
+	buildTimedEventRenderModel,
+} from '../../../shared/time-grid/timed-event-render-model.ts';
 import type {
 	CalendarEvent,
 	EventSegment,
@@ -57,11 +57,10 @@ const createRange = (overrides: Partial<TimeSelectionRange> = {}): TimeSelection
 	...overrides,
 });
 
-void test('resolveSingleColumnOverlayState returns overlay segments for matching date key', () => {
-	const state = resolveSingleColumnOverlayState({
-		dateKey: '2026-03-01',
+void test('resolveGridOverlayState returns overlay segments for matching date key', () => {
+	const state = resolveGridOverlayState({
+		dateKeys: ['2026-03-01'],
 		selectionRange: createRange({ startMinutes: 8 * 60, endMinutes: 9 * 60 }),
-		timedResizeRange: createRange(),
 		timedDragRange: createRange({ startMinutes: 10 * 60, endMinutes: 11 * 60 }),
 	});
 
@@ -70,16 +69,16 @@ void test('resolveSingleColumnOverlayState returns overlay segments for matching
 	assert.strictEqual(state.timedDragSegments.length, 1);
 	assert.strictEqual(state.timedDragSegments[0]?.endMinutes, 11 * 60);
 	assert.strictEqual(state.showTimedDrag, true);
-	assert.deepEqual(state.resizeRangeKeys, { startKey: '2026-03-01', endKey: '2026-03-01' });
 });
 
-void test('buildSingleColumnTimedEventRenderModel derives geometry and labels', () => {
+void test('buildTimedEventRenderModel derives geometry and labels', () => {
 	const placement = createPlacement();
-	const model = buildSingleColumnTimedEventRenderModel({
+	const model = buildTimedEventRenderModel({
 		placement,
 		dateKey: '2026-03-01',
 		slotMinutes: 30,
 		slotHeight: 28,
+		columnCount: 1,
 		timedResizeRange: null,
 		timedDragRange: null,
 		showTimedDrag: false,
@@ -88,6 +87,7 @@ void test('buildSingleColumnTimedEventRenderModel derives geometry and labels', 
 		formatTime: (minutes) => `${minutes}`,
 	});
 
+	assert.ok(model);
 	assert.strictEqual(model.draggable, true);
 	assert.strictEqual(model.eventColor, '#112233');
 	assert.strictEqual(model.left, 0);
@@ -98,13 +98,14 @@ void test('buildSingleColumnTimedEventRenderModel derives geometry and labels', 
 	assert.strictEqual(model.visualHeight, ((600 - 540) / 30) * 28);
 });
 
-void test('buildSingleColumnTimedEventRenderModel clamps drag end label for cross-day drag', () => {
+void test('buildTimedEventRenderModel clamps drag end label for cross-day drag', () => {
 	const placement = createPlacement();
-	const model = buildSingleColumnTimedEventRenderModel({
+	const model = buildTimedEventRenderModel({
 		placement,
 		dateKey: '2026-03-01',
 		slotMinutes: 30,
 		slotHeight: 28,
+		columnCount: 1,
 		timedDraggingId: 'segment-1',
 		timedDragRange: createRange({
 			startDateKey: '2026-03-01',
@@ -119,18 +120,20 @@ void test('buildSingleColumnTimedEventRenderModel clamps drag end label for cros
 		formatTime: (minutes) => `${minutes}`,
 	});
 
+	assert.ok(model);
 	assert.strictEqual(model.isDraggingEvent, true);
 	assert.strictEqual(model.startLabel, '600');
 	assert.strictEqual(model.endLabel, '1440');
 });
 
-void test('buildSingleColumnTimedEventRenderModel disables dragging when event has no date', () => {
+void test('buildTimedEventRenderModel disables dragging when event has no date', () => {
 	const placement = createPlacement({ date: undefined, startDate: '2026-03-01' });
-	const model = buildSingleColumnTimedEventRenderModel({
+	const model = buildTimedEventRenderModel({
 		placement,
 		dateKey: '2026-03-01',
 		slotMinutes: 30,
 		slotHeight: 28,
+		columnCount: 1,
 		timedResizeRange: null,
 		timedDragRange: null,
 		showTimedDrag: false,
@@ -139,10 +142,11 @@ void test('buildSingleColumnTimedEventRenderModel disables dragging when event h
 		formatTime: (minutes) => `${minutes}`,
 	});
 
+	assert.ok(model);
 	assert.strictEqual(model.draggable, false);
 });
 
-void test('buildSingleColumnTimedDragAnchor uses the rendered slice start for continuation segments', () => {
+void test('buildTimedDragAnchor uses the rendered slice start for continuation segments', () => {
 	const placement = createPlacement(
 		{
 			date: '2026-03-08',
@@ -154,7 +158,7 @@ void test('buildSingleColumnTimedDragAnchor uses the rendered slice start for co
 		{ startMinutes: 0, endMinutes: 130 },
 	);
 
-	assert.deepEqual(buildSingleColumnTimedDragAnchor('2026-03-09', placement), {
+	assert.deepEqual(buildTimedDragAnchor('2026-03-09', placement), {
 		dateKey: '2026-03-09',
 		startMinutes: 0,
 	});
