@@ -8,6 +8,7 @@ import { MonthMoreIndicator, WeekCell } from '../../_components/month/WeekCell.t
 import { TimeLinkCalendarView } from '../../view.tsx';
 import { DayWeekCalendar } from '../../view/day-week-calendar.tsx';
 import { ListCalendar } from '../../view/list-calendar.tsx';
+import { MonthCalendar } from '../../view/month-calendar.tsx';
 import { WorkspaceLeaf, type App } from 'obsidian';
 import { afterEach, assert, beforeEach, test, vi } from 'vitest';
 
@@ -108,7 +109,14 @@ void test('AllDayEventBar applies touch-safe resize handle and forwards pointerI
 		onEventClick: () => undefined,
 		onResizeStart,
 		onToggleCompleted: () => undefined,
-	});
+	}) as unknown as ElementVNode;
+
+	assert.includeMembers(getClassTokens(allDayNode.props.className), [
+		'h-[20px]',
+		'self-start',
+		'text-[10px]',
+		'sm:text-[11px]',
+	]);
 
 	const allDayContentVNode = findFirstVNode(
 		allDayNode,
@@ -338,6 +346,94 @@ void test('MonthMoreIndicator uses compact mobile sizing and WeekCell / MorePopo
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+void test('MonthCalendar applies timelink-month-grid sizing and MorePopover clamps inside scrolled viewport', () => {
+	hookHarness.reset();
+	const monthRoot = MonthCalendar({
+		app: {} as App,
+		events: [],
+		onOpenNote: () => undefined,
+		onSaveEvent: () => Promise.resolve(true),
+		onDeleteEvent: () => Promise.resolve(true),
+		onMoveEvent: () => Promise.resolve(true),
+		onCreateEvent: () => Promise.resolve(true),
+		initialDate: new Date(2027, 0, 1),
+		now: new Date(2027, 0, 1),
+	}) as unknown as ElementVNode;
+
+	const gridNode = findFirstVNode(monthRoot, (vnode) =>
+		getClassTokens(vnode.props.className).includes('timelink-month-grid'),
+	);
+	assert.isNotNull(gridNode);
+	assert.includeMembers(getClassTokens(gridNode?.props.className), [
+		'timelink-month-grid',
+		'min-h-[700px]',
+		'sm:min-h-[580px]',
+	]);
+
+	hookHarness.reset();
+	const cellEl = {
+		getBoundingClientRect: () => ({
+			top: 430,
+			bottom: 570,
+			left: 0,
+			right: 160,
+			width: 160,
+			height: 140,
+		}),
+	};
+	const scrollParentEl = {
+		getBoundingClientRect: () => ({
+			top: 100,
+			bottom: 600,
+			left: 0,
+			right: 1120,
+			width: 1120,
+			height: 500,
+		}),
+	};
+	const dayGridRef = {
+		current: {
+			querySelector: () => cellEl,
+			getBoundingClientRect: () => ({
+				top: 0,
+				bottom: 840,
+				left: 0,
+				right: 1120,
+				width: 1120,
+				height: 840,
+			}),
+			parentElement: scrollParentEl,
+			ownerDocument: {
+				defaultView: {
+					addEventListener: () => undefined,
+					removeEventListener: () => undefined,
+				},
+			},
+		} as unknown as HTMLDivElement,
+	};
+	const events = Array.from({ length: 6 }, (_, index) => {
+		const segment = createAllDayEventSegment({ title: `Event ${index}` });
+		return { segment, location: segment.location };
+	});
+
+	MorePopover({
+		moreMenu: { dateKey: '2027-01-03' },
+		moreMenuEvents: events,
+		dayGridRef,
+		onClose: () => undefined,
+		onEventClick: () => undefined,
+		onDragStartFromPopover: () => undefined,
+		onDragEnd: () => undefined,
+		onToggleCompleted: () => undefined,
+	});
+	for (const effect of hookHarness.effects) effect();
+
+	const geometry = hookHarness.states[0] as { top: number; maxHeight: number } | null;
+	assert.isNotNull(geometry);
+	assert.isAtLeast(geometry?.top ?? 0, 108);
+	assert.isAtMost((geometry?.top ?? 0) + (geometry?.maxHeight ?? 0), 592);
 });
 
 beforeEach(() => {

@@ -26,7 +26,7 @@ export const CalendarHeader = ({
 	onViewChange,
 }: CalendarHeaderProps): JSX.Element => (
 	<div
-		className="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--background-modifier-border)] px-1 py-2 sm:mb-4 sm:gap-3 sm:px-2 sm:py-3"
+		className="mb-1 flex flex-wrap items-center justify-between gap-1.5 border-b border-[var(--background-modifier-border)] px-1 py-1.5 sm:mb-2 sm:gap-3 sm:px-2 sm:py-2"
 		style={{
 			borderColor: 'color-mix(in srgb, var(--background-modifier-border) 26%, transparent)',
 		}}
@@ -80,7 +80,7 @@ export const CalendarHeader = ({
 				Today
 			</button>
 		</div>
-		<div className="text-lg font-semibold tracking-tight text-[color:var(--text-normal)] sm:text-[26px]">
+		<div className="text-lg font-semibold tracking-tight text-[color:var(--text-normal)] sm:text-[24px]">
 			{title}
 		</div>
 		<div className="flex w-full items-center gap-2 sm:w-auto">

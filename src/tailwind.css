@@ -387,6 +387,32 @@ input[type='checkbox'].timelink-task-checkbox:checked::after {
 	padding: var(--size-4-1) var(--size-4-2) var(--size-4-6);
 }
 
+.is-tablet .workspace-leaf-content[data-type='timelink-calendar'] > .view-content,
+.is-mobile:not(.is-phone) .workspace-leaf-content[data-type='timelink-calendar'] > .view-content {
+	padding: var(--size-4-2) var(--size-4-3) max(var(--safe-area-inset-bottom, 0px), var(--size-4-2));
+}
+
+@media (pointer: coarse) {
+	.timelink-month-grid {
+		min-height: 700px;
+	}
+}
+
+@media (width >= 40rem) and (pointer: coarse) {
+	.timelink-month-grid {
+		min-height: 840px;
+	}
+}
+
+.is-phone .timelink-month-grid {
+	min-height: 700px;
+}
+
+.is-tablet .timelink-month-grid,
+.is-mobile:not(.is-phone) .timelink-month-grid {
+	min-height: 840px;
+}
+
 /* Preserve Kanban .view-content vertical scrolling while reserving bottom navbar space on phones. */
 .is-phone .mod-root .workspace-leaf-content[data-type='timelink-kanban'] > .view-content {
 	height: auto;

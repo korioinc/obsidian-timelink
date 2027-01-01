@@ -50,7 +50,7 @@ export const AllDayEventBar = ({
 
 	return (
 		<div
-			className={`group pointer-events-auto relative cursor-pointer truncate border border-[var(--interactive-accent)] bg-[var(--interactive-accent)] py-0.5 text-[11px] leading-tight font-semibold text-[color:var(--text-on-accent)] ${edgeRadiusClass} ${marginClassName} ${opacityClassName}`}
+			className={`group pointer-events-auto relative h-[20px] cursor-pointer self-start truncate border border-[var(--interactive-accent)] bg-[var(--interactive-accent)] py-0.5 text-[10px] leading-tight font-semibold text-[color:var(--text-on-accent)] sm:text-[11px] ${edgeRadiusClass} ${marginClassName} ${opacityClassName}`}
 			draggable={movable}
 			onPointerDown={(event) => {
 				event.stopPropagation();

@@ -14,7 +14,7 @@ export const MonthCalendar = (props: MonthCalendarProps) => {
 			<div className="grid shrink-0 grid-cols-7 gap-px">
 				{WEEKDAY_LABELS.map((label) => (
 					<div
-						className="bg-transparent py-2 text-center text-[10px] font-semibold tracking-[0.08em] text-[color:var(--text-muted)] uppercase sm:text-xs sm:tracking-[0.26em]"
+						className="bg-transparent py-1 text-center text-[10px] font-semibold tracking-[0.08em] text-[color:var(--text-muted)] uppercase sm:py-1.5 sm:text-xs sm:tracking-[0.26em]"
 						key={label}
 					>
 						{label}
@@ -24,7 +24,7 @@ export const MonthCalendar = (props: MonthCalendarProps) => {
 			<div className="min-h-0 flex-1 overflow-y-auto">
 				<div
 					ref={controller.dayGridRef}
-					className="relative grid h-full min-h-[420px] grid-rows-6 gap-px sm:min-h-[580px]"
+					className="timelink-month-grid relative grid h-full min-h-[700px] grid-rows-6 gap-px sm:min-h-[580px]"
 					onDragOverCapture={controller.handleDragOverCapture}
 					onDragEnterCapture={controller.handleDragEnterCapture}
 					onDropCapture={controller.handleDropCapture}

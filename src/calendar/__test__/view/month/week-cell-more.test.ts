@@ -1,4 +1,5 @@
-import { getWeekGridRowLayout, MonthMoreIndicator } from '../../../_components/month/WeekCell.tsx';
+import { MonthMoreIndicator } from '../../../_components/month/WeekCell.tsx';
+import { getWeekGridRowLayout } from '../../../utils/month-week-layout.ts';
 import { assert, test, vi } from 'vitest';
 
 type MockDomEvent = {
@@ -67,13 +68,13 @@ void test('getWeekGridRowLayout preserves fixed event tracks when there is no ov
 });
 
 void test('getWeekGridRowLayout uses minmax(0, 1fr) for the bottom overflow row', () => {
-	assert.deepEqual(getWeekGridRowLayout(4, 5, true), {
+	assert.deepEqual(getWeekGridRowLayout(3, 5, true), {
 		gridTemplateRows: 'repeat(3, 20px) minmax(0, 1fr)',
 		moreRowGridRow: 4,
 	});
 	assert.deepEqual(getWeekGridRowLayout(1, 3, true), {
-		gridTemplateRows: 'minmax(0, 1fr)',
-		moreRowGridRow: 1,
+		gridTemplateRows: 'repeat(1, 20px) minmax(0, 1fr)',
+		moreRowGridRow: 2,
 	});
 	assert.deepEqual(getWeekGridRowLayout(0, 3, true), {
 		gridTemplateRows: 'minmax(0, 1fr)',

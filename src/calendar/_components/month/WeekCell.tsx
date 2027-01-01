@@ -1,9 +1,14 @@
 import { isSameDay } from '../../../shared/event/model-utils';
-import type { EventSegment, WeekEventPlacement } from '../../types';
+import type { EventSegment, WeekDayKey, WeekEventPlacement } from '../../types';
 import type { AllDayEventInteractionHandlers } from '../../types';
 import type { DayCellData } from '../../utils/date-grid';
-import { EVENT_ROW_GAP, EVENT_ROW_HEIGHT } from '../../utils/month-calendar-utils';
-import { getWeekEventLayout } from '../../utils/week-event-layout';
+import { EVENT_ROW_GAP } from '../../utils/month-calendar-utils';
+import {
+	calculateMonthWeekRowCapacities,
+	MONTH_EVENT_TOP_PADDING,
+	type MonthWeekRowCapacities,
+	resolveMonthWeekVisibleLayout,
+} from '../../utils/month-week-layout';
 import { AllDayEventBar } from '../day-week/AllDayEventBar';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
@@ -21,35 +26,12 @@ type WeekCellProps = AllDayEventInteractionHandlers & {
 	onMoreClick: (dateKey: string) => void;
 };
 
-const DAY_EVENT_TOP_PADDING = 4;
-const WEEK_DAY_KEYS = [0, 1, 2, 3, 4, 5, 6] as const;
 const TODAY_BORDER_COLOR = 'color-mix(in srgb, var(--text-error) 78%, black)';
 const PRESSED_CELL_BG = 'color-mix(in srgb, var(--interactive-accent) 16%, transparent)';
 const TODAY_CELL_BG = 'color-mix(in srgb, var(--interactive-accent) 4%, transparent)';
-
-export const getWeekGridRowLayout = (
-	capacity: number,
-	weekRowCount: number,
-	hasOverflow: boolean,
-): { gridTemplateRows: string; moreRowGridRow: number } => {
-	if (!hasOverflow) {
-		const visibleRowCount = Math.max(1, weekRowCount);
-		return {
-			gridTemplateRows: `repeat(${visibleRowCount}, ${EVENT_ROW_HEIGHT}px)`,
-			moreRowGridRow: visibleRowCount,
-		};
-	}
-	const eventRowCount = Math.max(0, capacity - 1);
-	if (eventRowCount === 0) {
-		return {
-			gridTemplateRows: 'minmax(0, 1fr)',
-			moreRowGridRow: 1,
-		};
-	}
-	return {
-		gridTemplateRows: `repeat(${eventRowCount}, ${EVENT_ROW_HEIGHT}px) minmax(0, 1fr)`,
-		moreRowGridRow: eventRowCount + 1,
-	};
+const INITIAL_ROW_CAPACITIES: MonthWeekRowCapacities = {
+	maxRowsWithoutOverflow: 0,
+	maxEventRowsWithOverflow: 0,
 };
 
 type MonthMoreIndicatorProps = {
@@ -111,7 +93,7 @@ export const getMonthAllDayMarginClass = (placement: {
 const useWeekCapacity = () => {
 	const containerElRef = useRef<HTMLDivElement | null>(null);
 	const eventsElRef = useRef<HTMLDivElement | null>(null);
-	const [capacity, setCapacity] = useState(0);
+	const [capacities, setCapacities] = useState<MonthWeekRowCapacities>(INITIAL_ROW_CAPACITIES);
 
 	useEffect(() => {
 		const containerEl = containerElRef.current;
@@ -123,13 +105,15 @@ const useWeekCapacity = () => {
 			const eventsRect = eventsEl.getBoundingClientRect();
 			const availableHeight = Math.max(
 				0,
-				containerRect.bottom - eventsRect.top - DAY_EVENT_TOP_PADDING,
+				containerRect.bottom - eventsRect.top - MONTH_EVENT_TOP_PADDING,
 			);
-			const next = Math.max(
-				0,
-				Math.floor((availableHeight + EVENT_ROW_GAP) / (EVENT_ROW_HEIGHT + EVENT_ROW_GAP)),
+			const next = calculateMonthWeekRowCapacities(availableHeight);
+			setCapacities((prev) =>
+				prev.maxRowsWithoutOverflow === next.maxRowsWithoutOverflow &&
+				prev.maxEventRowsWithOverflow === next.maxEventRowsWithOverflow
+					? prev
+					: next,
 			);
-			setCapacity((prev) => (prev === next ? prev : next));
 		};
 
 		updateCapacity();
@@ -147,7 +131,7 @@ const useWeekCapacity = () => {
 		eventsRef: (el: HTMLDivElement | null) => {
 			eventsElRef.current = el;
 		},
-		capacity,
+		capacities,
 	};
 };
 
@@ -171,29 +155,11 @@ export const WeekCell = ({
 	onMoreClick,
 }: WeekCellProps) => {
 	const referenceNow = now ?? new Date();
-	const { containerRef, eventsRef, capacity } = useWeekCapacity();
+	const { containerRef, eventsRef, capacities } = useWeekCapacity();
 
-	const fullLayout = useMemo(
-		() => getWeekEventLayout(eventSegments, weekStartIndex, weekEndIndex, capacity),
-		[capacity, eventSegments, weekEndIndex, weekStartIndex],
-	);
-
-	const hasOverflow =
-		capacity <= 0
-			? WEEK_DAY_KEYS.some((dayKey) => (fullLayout.hiddenCountsByDay[dayKey] ?? 0) > 0)
-			: fullLayout.weekRowCount > capacity;
-
-	const layout = useMemo(() => {
-		if (!hasOverflow || capacity <= 0) {
-			return fullLayout;
-		}
-		return getWeekEventLayout(eventSegments, weekStartIndex, weekEndIndex, capacity - 1);
-	}, [capacity, eventSegments, fullLayout, hasOverflow, weekEndIndex, weekStartIndex]);
-
-	const { gridTemplateRows, moreRowGridRow } = getWeekGridRowLayout(
-		capacity,
-		fullLayout.weekRowCount,
-		hasOverflow,
+	const { layout, hasOverflow, gridTemplateRows, moreRowGridRow } = useMemo(
+		() => resolveMonthWeekVisibleLayout(eventSegments, weekStartIndex, weekEndIndex, capacities),
+		[capacities, eventSegments, weekEndIndex, weekStartIndex],
 	);
 	const hiddenCountsByDay = layout.hiddenCountsByDay;
 
@@ -228,7 +194,7 @@ export const WeekCell = ({
 					<div
 						key={cell.key}
 						data-date-key={cell.key}
-						className="relative flex h-full min-h-0 flex-col overflow-hidden py-2"
+						className="relative flex h-full min-h-0 flex-col overflow-hidden pt-1 pb-0.5"
 						style={{
 							...(backgroundColor ? { backgroundColor } : {}),
 							border: today ? '1px dotted' : '0.5px solid',
@@ -240,9 +206,9 @@ export const WeekCell = ({
 						onPointerDown={(event) => onSelectionStart(cell.key, event)}
 						onPointerEnter={() => onSelectionHover(cell.key)}
 					>
-						<div className="mx-0.5 flex items-center justify-start pb-0.5 pl-1 sm:mx-1 sm:pb-1 sm:pl-2">
+						<div className="mx-0.5 flex items-center justify-start pl-0.5 sm:mx-1 sm:pl-1">
 							<div
-								className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold sm:h-6 sm:w-6 sm:text-[11px] ${dayNumberClass}`}
+								className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold sm:h-[22px] sm:w-[22px] sm:text-[11px] ${dayNumberClass}`}
 							>
 								{cell.date.getDate()}
 							</div>
@@ -252,7 +218,7 @@ export const WeekCell = ({
 			})}
 
 			<div
-				className="pointer-events-none absolute inset-x-0 top-8 bottom-0 z-20 sm:top-10"
+				className="pointer-events-none absolute inset-x-0 top-[26px] bottom-0 z-20 sm:top-[28px]"
 				ref={eventsRef}
 			>
 				<div
@@ -262,14 +228,14 @@ export const WeekCell = ({
 						gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
 						gridTemplateRows,
 						rowGap: EVENT_ROW_GAP,
-						paddingTop: `${DAY_EVENT_TOP_PADDING}px`,
+						paddingTop: `${MONTH_EVENT_TOP_PADDING}px`,
 					}}
 				>
 					{renderAllDayBars(layout.multiDayPlacements, 'multi')}
 					{renderAllDayBars(layout.singleDayPlacements, 'single')}
 					{hasOverflow &&
 						weekCells.map((cell, columnIndex) => {
-							const dayKey = columnIndex as (typeof WEEK_DAY_KEYS)[number];
+							const dayKey = columnIndex as WeekDayKey;
 							const hiddenCount = hiddenCountsByDay[dayKey] ?? 0;
 							if (hiddenCount <= 0) return null;
 							return (

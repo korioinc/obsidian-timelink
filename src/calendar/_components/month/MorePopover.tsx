@@ -41,14 +41,22 @@ const computePopoverGeometry = (
 	const rawLeft = cellRect.left - gridRect.left;
 	const left = Math.max(POPOVER_MARGIN, Math.min(rawLeft, gridRect.width - width - POPOVER_MARGIN));
 
-	const maxAllowedHeight = Math.max(140, gridRect.height - POPOVER_MARGIN * 2);
+	const scrollRect = gridEl.parentElement?.getBoundingClientRect();
+	const visibleTop =
+		scrollRect && scrollRect.height > 0 ? Math.max(0, scrollRect.top - gridRect.top) : 0;
+	const visibleBottom =
+		scrollRect && scrollRect.height > 0
+			? Math.min(gridRect.height, scrollRect.bottom - gridRect.top)
+			: gridRect.height;
+	const visibleHeight = Math.max(0, visibleBottom - visibleTop);
+
+	const maxAllowedHeight = Math.max(140, visibleHeight - POPOVER_MARGIN * 2);
 	const estimatedHeight = Math.min(maxAllowedHeight, 72 + eventCount * 22);
 	const rawTop = cellRect.top - gridRect.top;
-	const top = Math.max(
-		POPOVER_MARGIN,
-		Math.min(rawTop, gridRect.height - estimatedHeight - POPOVER_MARGIN),
-	);
-	const maxHeight = Math.max(120, gridRect.height - top - POPOVER_MARGIN);
+	const minTop = visibleTop + POPOVER_MARGIN;
+	const maxTop = Math.max(minTop, visibleBottom - estimatedHeight - POPOVER_MARGIN);
+	const top = Math.max(minTop, Math.min(rawTop, maxTop));
+	const maxHeight = Math.max(120, visibleBottom - top - POPOVER_MARGIN);
 
 	return { left, top, width, maxHeight };
 };
